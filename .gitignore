@@ -1,0 +1,21 @@
+# Dependencies & local browser profile
+node_modules/
+.omay-app-profile/
+OMAY Studio.exe
+
+# Runtime state, personal config & queue files
+game-queue/
+live-session.json
+config.json
+streamers.json
+public/sounds/custom_*
+
+# Large external mod downloads
+mods/pz/viewpoint_dl/
+
+# Logs & temp files
+*.log
+*.tmp
+*.dmp
+.DS_Store
+Thumbs.db

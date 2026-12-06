@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — Premium Top Gifters Podium &amp; Tap-Tapers</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 10px; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: grid; place-items: center;
+    }
+    .board {
+      width: 348px;
+      background: linear-gradient(165deg, rgba(14, 17, 28, 0.94), rgba(9, 11, 18, 0.96));
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 14px 14px 12px;
+      color: #fff;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .head {
+      font-size: 11.5px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #facc15;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 2px;
+    }
+    .head span:last-child {
+      color: #94a3b8;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+
+    /* Premium Animated 3-Avatar Podium (#2 - #1 - #3) */
+    .podium {
+      display: grid;
+      grid-template-columns: 1fr 1.18fr 1fr;
+      align-items: end;
+      gap: 8px;
+      padding: 16px 4px 10px;
+      margin-bottom: 8px;
+      background: radial-gradient(circle at 50% 35%, rgba(250, 204, 21, 0.12), transparent 70%);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .pod-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      position: relative;
+      min-width: 0;
+    }
+    .pod-slot.p1 { transform: translateY(-6px); animation: floatSlow 3.2s ease-in-out infinite; }
+    .pod-slot.p2 { animation: floatSlow 3.6s ease-in-out infinite 0.3s; }
+    .pod-slot.p3 { animation: floatSlow 3.8s ease-in-out infinite 0.6s; }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .pod-slot.p1 { animation-name: floatCrown; }
+    @keyframes floatCrown {
+      0%, 100% { transform: translateY(-6px); }
+      50% { transform: translateY(-11px); }
+    }
+
+    .crown-top {
+      position: absolute;
+      top: -20px;
+      font-size: 19px;
+      filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.85));
+      animation: crownBob 2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes crownBob {
+      0%, 100% { transform: translateY(0) rotate(-4deg) scale(1); }
+      50% { transform: translateY(-3px) rotate(4deg) scale(1.08); }
+    }
+
+    .av-ring {
+      position: relative;
+      border-radius: 50%;
+      padding: 2.5px;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .p1 .av-ring {
+      width: 62px; height: 62px;
+      background: conic-gradient(from 0deg, #facc15, #fef08a, #f59e0b, #facc15);
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.55);
+    }
+    .p2 .av-ring {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      box-shadow: 0 0 12px rgba(203, 213, 225, 0.35);
+    }
+    .p3 .av-ring {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, #fb923c, #b45309);
+      box-shadow: 0 0 12px rgba(217, 119, 6, 0.35);
+    }
+    .p1.crown-shimmer .av-ring {
+      box-shadow: 0 0 32px rgba(250, 204, 21, 0.95);
+    }
+
+    .pod-av {
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #0f172a;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      color: #94a3b8;
+    }
+    .rank-num {
+      position: absolute;
+      bottom: -5px;
+      width: 19px; height: 19px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 900;
+      border: 1.5px solid #0b0e17;
+    }
+    .p1 .rank-num { background: #facc15; color: #1e1b06; }
+    .p2 .rank-num { background: #e2e8f0; color: #0f172a; }
+    .p3 .rank-num { background: #d97706; color: #fff; }
+
+    .pod-name {
+      margin-top: 8px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      max-width: 96px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .p1 .pod-name { color: #fef08a; font-size: 12.5px; max-width: 110px; }
+    .pod-name.empty { color: #475569; font-weight: 600; }
+
+    .pod-coins {
+      margin-top: 3px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      color: #facc15;
+    }
+    .pod-coins.zero { color: #475569; border-color: rgba(255, 255, 255, 0.08); }
+
+    /* Ranks 4 & 5 */
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    .left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .rank-badge {
+      width: 20px; height: 20px; border-radius: 50%;
+      display: grid; place-items: center;
+      font-size: 10.5px; font-weight: 900;
+      background: rgba(255, 255, 255, 0.1); color: #cbd5e1;
+      flex-shrink: 0;
+    }
+    .av {
+      width: 22px; height: 22px; border-radius: 50%;
+      object-fit: cover; border: 1px solid rgba(255, 255, 255, 0.25);
+      flex-shrink: 0;
+    }
+    .uname {
+      color: #f8fafc;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .uname.empty-slot { color: #64748b; font-weight: 600; }
+    .coins {
+      color: #facc15; font-weight: 900; font-variant-numeric: tabular-nums;
+      flex-shrink: 0; margin-left: 8px;
+    }
+    .coins.zero { color: #475569; }
+
+    /* Premium Top 3 Tap-Tapers Section */
+    .tapper-sec {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .tapper-head {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: #fb7185;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      padding: 0 2px;
+    }
+    .tapper-head span:last-child { color: #94a3b8; font-size: 10.5px; }
+    .tapper-list { display: flex; flex-direction: column; gap: 5px; }
+    .tapper-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 10px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 12.5px; font-weight: 700;
+    }
+    .tapper-row.t1 {
+      background: linear-gradient(90deg, rgba(254, 44, 85, 0.26), rgba(250, 204, 21, 0.08));
+      border-color: rgba(254, 44, 85, 0.55);
+      box-shadow: 0 0 14px rgba(254, 44, 85, 0.2);
+    }
+    .tapper-row.t2 {
+      background: linear-gradient(90deg, rgba(254, 44, 85, 0.14), rgba(255, 255, 255, 0.03));
+      border-color: rgba(254, 44, 85, 0.30);
+    }
+    .tapper-row.t3 {
+      background: linear-gradient(90deg, rgba(254, 44, 85, 0.08), rgba(255, 255, 255, 0.03));
+      border-color: rgba(254, 44, 85, 0.18);
+    }
+    .tapper-taps {
+      color: #fb7185; font-weight: 900; font-variant-numeric: tabular-nums;
+      flex-shrink: 0; margin-left: 8px;
+    }
+    .tapper-taps.zero { color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="board">
+    <div class="head">
+      <span>👑 TOP GIFTERS PODIUM</span>
+      <span>COINS</span>
+    </div>
+    <div id="podium" class="podium"></div>
+    <div id="list" class="list"></div>
+
+    <div class="tapper-sec">
+      <div class="tapper-head">
+        <span>❤️ TOP 3 TAP-TAPERS</span>
+        <span id="totalTapsLabel">0 TAPS</span>
+      </div>
+      <div id="tapperList" class="tapper-list"></div>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=40"></script>
+  <script>
+    const isPreview = location.search.includes('preview=1');
+    const localTappers = {};
+    const localGifters = {};
+    let lastState = null;
+    let lastTop1Key = '';
+    let shimmerUntil = 0;
+
+    function avatarOrInitial(entry, cls) {
+      if (entry && entry.avatar) {
+        return `<img class="${cls}" src="${TikPulse.escapeHtml(entry.avatar)}" alt="" onerror="this.style.display='none'"/>`;
+      }
+      const ch = entry ? TikPulse.escapeHtml(String(entry.nickname || entry.username || '?').slice(0, 1).toUpperCase()) : '—';
+      return `<div class="${cls}">${ch}</div>`;
+    }
+
+    function render(s) {
+      lastState = s;
+      const gByKey = {};
+      (s.topGifters || []).forEach((g) => {
+        const k = String(g.username || g.nickname || '').toLowerCase();
+        if (k && (Number(g.coins) || 0) > 0 && g.lastGift !== '🎁 Gift') gByKey[k] = { ...g, coins: Number(g.coins) || 0 };
+      });
+      if (isPreview) {
+        for (const [k, lg] of Object.entries(localGifters)) {
+          if (!gByKey[k] || lg.coins > gByKey[k].coins) gByKey[k] = { ...lg };
+        }
+      }
+      const top5 = Object.values(gByKey)
+        .filter((g) => (Number(g.coins) || 0) > 0)
+        .sort((a, b) => b.coins - a.coins)
+        .slice(0, 5);
+
+      const newTop1Key = top5[0] ? String(top5[0].username || top5[0].nickname || '').toLowerCase() : '';
+      if (newTop1Key && newTop1Key !== lastTop1Key) {
+        if (lastTop1Key !== '') shimmerUntil = Date.now() + 2600;
+        lastTop1Key = newTop1Key;
+      }
+
+      // Podium order: #2 left, #1 center, #3 right
+      const podiumOrder = [
+        { rank: 2, g: top5[1] },
+        { rank: 1, g: top5[0] },
+        { rank: 3, g: top5[2] }
+      ];
+      document.getElementById('podium').innerHTML = podiumOrder.map(({ rank, g }) => {
+        const shimmerCls = (rank === 1 && Date.now() < shimmerUntil) ? ' crown-shimmer' : '';
+        const crownHtml = rank === 1 ? '<div class="crown-top">👑</div>' : '';
+        const name = g ? TikPulse.escapeHtml(g.nickname || g.username) : '—';
+        const coins = g ? `${Number(g.coins).toLocaleString()}` : '0';
+        return `
+          <div class="pod-slot p${rank}${shimmerCls}">
+            ${crownHtml}
+            <div class="av-ring">
+              ${avatarOrInitial(g, 'pod-av')}
+              <span class="rank-num">${rank}</span>
+            </div>
+            <div class="pod-name ${g ? '' : 'empty'}">${name}</div>
+            <div class="pod-coins ${g ? '' : 'zero'}">🎁 ${coins}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Ranks #4 & #5
+      const rowsHtml = [];
+      for (let i = 3; i < 5; i++) {
+        const g = top5[i];
+        const rank = i + 1;
+        const avHtml = (g && g.avatar)
+          ? `<img class="av" src="${TikPulse.escapeHtml(g.avatar)}" alt="" onerror="this.style.display='none'"/>`
+          : '';
+        rowsHtml.push(`
+          <div class="row">
+            <div class="left">
+              <span class="rank-badge">${rank}</span>
+              ${avHtml}
+              <span class="uname ${g ? '' : 'empty-slot'}">${g ? TikPulse.escapeHtml(g.nickname || g.username) : '—'}</span>
+            </div>
+            <span class="coins ${g ? '' : 'zero'}">${g ? Number(g.coins).toLocaleString() : '0'}</span>
+          </div>
+        `);
+      }
+      document.getElementById('list').innerHTML = rowsHtml.join('');
+
+      // Top 3 Tap-Tapers
+      document.getElementById('totalTapsLabel').textContent = `${(s.totalLikes || 0).toLocaleString()} TAPS`;
+      const byKey = {};
+      (s.topTappers || []).forEach((t) => {
+        const k = String(t.username || t.nickname || '').toLowerCase();
+        if (k) byKey[k] = { ...t, taps: Number(t.taps) || 0 };
+      });
+      for (const [k, lt] of Object.entries(localTappers)) {
+        if (!byKey[k] || lt.taps > byKey[k].taps) {
+          byKey[k] = { ...lt };
+        }
+      }
+      const top3Tappers = Object.values(byKey)
+        .filter((t) => t.taps > 0)
+        .sort((a, b) => b.taps - a.taps)
+        .slice(0, 3);
+
+      const medals = ['👑', '🥈', '🥉'];
+      const tapRowsHtml = [];
+      for (let i = 0; i < 3; i++) {
+        const t = top3Tappers[i];
+        const rank = i + 1;
+        const avHtml = (t && t.avatar)
+          ? `<img class="av" src="${TikPulse.escapeHtml(t.avatar)}" alt="" onerror="this.style.display='none'"/>`
+          : '';
+        tapRowsHtml.push(`
+          <div class="tapper-row t${rank}">
+            <div class="left">
+              <span style="font-size:14px;width:20px;text-align:center;flex-shrink:0">${medals[i]}</span>
+              ${avHtml}
+              <span class="uname ${t ? '' : 'empty-slot'}">${t ? TikPulse.escapeHtml(t.nickname || t.username) : '—'}</span>
+            </div>
+            <span class="tapper-taps ${t ? '' : 'zero'}">❤️ ${t ? Number(t.taps).toLocaleString() : '0'}</span>
+          </div>
+        `);
+      }
+      document.getElementById('tapperList').innerHTML = tapRowsHtml.join('');
+    }
+
+    TikPulse.connect({
+      init: render,
+      state: render,
+      jar_reset() {
+        for (const k of Object.keys(localGifters)) delete localGifters[k];
+        for (const k of Object.keys(localTappers)) delete localTappers[k];
+        if (lastState) render(lastState);
+      },
+      gift(g) {
+        if (!isPreview) return;
+        const key = String(g.username || g.nickname || 'viewer').toLowerCase();
+        if (!localGifters[key]) {
+          localGifters[key] = { username: g.username, nickname: g.nickname || g.username, avatar: g.avatar || '', coins: 0 };
+        }
+        localGifters[key].coins += Math.max(1, Number(g.totalCoins || g.diamondCount || 1));
+        if (lastState) render(lastState);
+      },
+      like(l) {
+        const key = String(l.username || l.nickname || 'viewer').toLowerCase();
+        if (!localTappers[key]) {
+          localTappers[key] = { username: l.username, nickname: l.nickname || l.username, avatar: l.avatar || '', taps: 0 };
+        }
+        localTappers[key].nickname = l.nickname || l.username;
+        if (l.avatar) localTappers[key].avatar = l.avatar;
+        localTappers[key].taps += (Number(l.likeCount) || 1);
+        if (isPreview && lastState) render(lastState);
+      }
+    });
+  </script>
+</body>
+</html>

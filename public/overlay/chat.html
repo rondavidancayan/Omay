@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TikPulse — On-Screen Chat</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 12px; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex; flex-direction: column; justify-content: flex-end;
+    }
+    .feed { display: flex; flex-direction: column; gap: 8px; max-width: 400px; }
+    .msg {
+      background: rgba(11, 13, 20, 0.82);
+      border-left: 3px solid #25f4ee;
+      border-radius: 10px;
+      padding: 8px 12px;
+      color: #fff; font-size: 14px; line-height: 1.35;
+      animation: slideIn 0.25s ease;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .msg.gift { border-left-color: #fe2c55; background: rgba(40, 14, 28, 0.9); }
+    .name { font-weight: 800; color: #25f4ee; margin-right: 6px; }
+    .msg.gift .name { color: #facc15; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: translateX(0); } }
+  </style>
+</head>
+<body>
+  <div id="feed" class="feed"></div>
+
+  <script src="/overlay-common.js"></script>
+  <script>
+    const feed = document.getElementById('feed');
+    function pushMsg(name, text, isGift = false) {
+      const div = document.createElement('div');
+      div.className = 'msg' + (isGift ? ' gift' : '');
+      div.innerHTML = `<span class="name">${TikPulse.escapeHtml(name)}</span><span>${TikPulse.escapeHtml(text)}</span>`;
+      feed.appendChild(div);
+      while (feed.children.length > 10) feed.firstChild.remove();
+    }
+
+    TikPulse.connect({
+      init(s) {
+        const recent = (s.recentChat || []).slice(-6);
+        if (recent.length) {
+          recent.forEach((c) => pushMsg(c.nickname, c.comment));
+        } else if (location.search.includes('preview=1')) {
+          pushMsg('VIP_Viewer', 'Stream looks awesome!! 🔥');
+          pushMsg('Outlaw99', 'sent 🌹 Rose x5!', true);
+          pushMsg('SilentHillFan', 'Watch out for Pyramid Head! 🔺');
+        }
+      },
+      chat(c) { pushMsg(c.nickname, c.comment); },
+      gift(g) { pushMsg(g.nickname, `sent ${g.emoji} ${g.giftName} x${g.repeatCount}!`, true); }
+    });
+  </script>
+</body>
+</html>

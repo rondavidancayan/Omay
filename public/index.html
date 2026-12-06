@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMAY — TikTok LIVE Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230e121e' stroke='%2325f4ee' stroke-width='3'/><circle cx='33.5' cy='33' r='18' fill='none' stroke='%23fe2c55' stroke-width='10'/><circle cx='30.5' cy='31' r='18' fill='none' stroke='%2325f4ee' stroke-width='10'/><circle cx='32' cy='32' r='18' fill='none' stroke='%23ffffff' stroke-width='8.5'/></svg>" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
+</head>
+<body>
+  <!-- CLEAN SIMPLE LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <div class="sb-logo" style="background:#111827;border:1px solid rgba(148,163,184,0.3);font-size:17px;color:#f8fafc">O</div>
+      <div>
+        <div class="sb-title">OMAY Studio</div>
+        <div class="sb-sub">TikTok LIVE Controller</div>
+      </div>
+    </div>
+
+    <div class="sb-scroll">
+      <div class="sb-section-label">STUDIO</div>
+      <nav class="sb-nav">
+        <button class="sb-item active" data-page="overlays">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>Overlays</span>
+          </span>
+          <span class="sb-badge">20</span>
+        </button>
+
+        <button class="sb-item" data-page="games">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+            <span>Games &amp; Spawns</span>
+          </span>
+          <span id="badgeMacros" class="sb-badge">5</span>
+        </button>
+
+        <button class="sb-item" data-page="settings">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+            <span>Timer &amp; Goals</span>
+          </span>
+        </button>
+
+        <button class="sb-item" data-page="sounds">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span>Sound &amp; Voice</span>
+          </span>
+        </button>
+
+        <button class="sb-item" data-page="gifts">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/></svg>
+            <span>Gift Tester</span>
+          </span>
+        </button>
+
+        <button class="sb-item" data-page="streamers">
+          <span class="sb-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Streamers</span>
+          </span>
+          <span id="pendingStreamersBadge" class="sb-badge" style="display:none">0</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Personal Status (Only You) -->
+    <div class="sb-footer">
+      <div class="sb-channel-status">
+        <div class="row-1">
+          <span id="sbDot" class="dot"></span>
+          <span id="sbStatusTitle">Channel Offline</span>
+        </div>
+        <div id="sbStatusSub" class="row-2">Owner: @rondavidin</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WINDOW -->
+  <div class="main">
+    <!-- CLEAN TOP HEADER BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="account-pill">
+          <input id="usernameInput" type="text" value="@rondavidin" placeholder="Enter @tiktok_username" style="width:165px" />
+        </div>
+        <button id="connectBtn" class="btn btn-blue">((•)) Connect Live</button>
+        <button id="disconnectBtn" class="btn btn-sm" style="display:none">Disconnect</button>
+        <div class="pill-box">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Offline</span>
+        </div>
+        <div id="wsHealthPill" class="pill-box" title="Server & Overlay WebSocket Health">
+          <span id="wsHealthDot" class="dot connecting"></span>
+          <span id="wsHealthText">Connecting...</span>
+        </div>
+        <button id="macroArmBtn" class="macro-pill" onclick="toggleMacroArm()" title="Arm/Disarm Windows Keyboard Macros for BlueStacks & PC Games">
+          <span id="macroArmDot" class="dot"></span>
+          <span id="macroArmText">Macros Disarmed</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="pill-box" title="Live Viewers">👁 <b id="statViewers">0</b></div>
+        <div class="pill-box" title="Total Coins">💰 <b id="statCoins" style="color:var(--gold)">0</b></div>
+        <div class="pill-box" title="Total Likes / Taps">❤️ <b id="statLikes">0</b></div>
+        <div class="pill-box" title="Subathon Timer">⏱️ <b id="topTimerBadge" style="color:var(--green)">02:00:00.0</b></div>
+        <button class="btn btn-sm" onclick="api('/api/macros/panic',{targetWindow:'Active Window'});toast('Macro queue stopped (Alt+P)')" title="Stop Macro Queue & Release Keys (Alt+P)">Stop Queue</button>
+        <button class="btn btn-sm btn-red" onclick="resetAllStats()" title="Reset Coins, Likes, Top Gifters, Goals & Jar to 0">↺ Reset</button>
+      </div>
+    </header>
+
+    <!-- WORKSPACE PAGES -->
+    <main class="workspace">
+      <!-- PAGE 1: OVERLAYS -->
+      <section id="page-overlays" class="page active">
+        <div class="page-header">
+          <div class="page-title-row">
+            <h1 class="page-title">Stream Overlays</h1>
+            <span class="status-tag">TikTok LIVE Studio Ready</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-sm btn-blue" data-preset="pz" onclick="loadGamePreset('pz')">🧟 Project Zomboid Mode</button>
+            <button class="btn btn-sm" data-preset="sc2" onclick="loadGamePreset('sc2')">🌌 StarCraft II Mode</button>
+            <button class="btn btn-sm" data-preset="l4d2" onclick="loadGamePreset('l4d2')">🧟 L4D2 Mode</button>
+            <button class="btn btn-sm" onclick="simGift('Rose', 1, '🌹')">Test 🌹 3x Zombies</button>
+            <button class="btn btn-sm btn-green" onclick="simGift('Ice Cream Cone', 1, '🍦')">Test ⚔️ Katana</button>
+            <button class="btn btn-sm btn-green" onclick="simGift('Paper Crane', 99, '🕊️')">Test 💥 Shotgun</button>
+            <button class="btn btn-sm btn-blue" onclick="simGift('Galaxy', 1000, '🌌')">Test 🚁 Helicopter Horde</button>
+            <button class="btn btn-sm" onclick="simLike(1)">Test 👆 Tap (-0.5s Time)</button>
+            <button class="btn btn-sm btn-green" onclick="simFollow()">Test ➕ Follow (+60s Time)</button>
+            <button class="btn btn-sm btn-red" onclick="resetAllStats()">↺ Reset All Test Data</button>
+          </div>
+        </div>
+        <div id="overlayGrid" class="overlay-grid"></div>
+      </section>
+
+      <!-- PAGE 2: GAMES & SPAWNS -->
+      <section id="page-games" class="page">
+        <div class="page-header">
+          <div class="page-title-row">
+            <h1 class="page-title">Actions, Macros &amp; Game Bridges</h1>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-blue" data-preset="ffs" onclick="loadGamePreset('ffs')">🍔 Fast Food Sim</button>
+            <button class="btn" data-preset="zh" onclick="loadGamePreset('zh')">⭐ C&amp;C Zero Hour</button>
+            <button class="btn" data-preset="sc2" onclick="loadGamePreset('sc2')">🌌 StarCraft II</button>
+            <button class="btn" data-preset="pz" onclick="loadGamePreset('pz')">🧟 Project Zomboid</button>
+            <button class="btn" data-preset="l4d2" onclick="loadGamePreset('l4d2')">🧟 L4D2</button>
+            <button class="btn" data-preset="sh2" onclick="loadGamePreset('sh2')">🔺 Silent Hill 2</button>
+            <button class="btn" data-preset="rdr2" onclick="loadGamePreset('rdr2')">🤠 RDR2</button>
+            <button class="btn" onclick="openGiftCatalogModal()">🎁 Gift Catalog</button>
+            <button class="btn" onclick="addGiftAction('likes')">+ Like Rule</button>
+            <button class="btn" onclick="addGiftAction('follow')">+ Follow Rule</button>
+            <button class="btn" onclick="exportMacroRules()">⬇ Export</button>
+            <button class="btn btn-blue" onclick="saveGiftActions()">Save Rules</button>
+          </div>
+        </div>
+
+        <div class="module-grid">
+          <div class="module-card">
+            <div class="module-head">
+              <div class="module-title">⌨️ Universal Keyboard Macro</div>
+              <span class="macro-badge">Win32 Native Input</span>
+            </div>
+            <div class="module-desc">
+              Sends real Windows keypresses (supports <code>KEY:holdMs</code> like <code>SPACE:1200</code>) to any active PC game when TikTok LIVE gifts, like milestones, or followers arrive.
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:4px">
+              <span style="color:var(--text-dim);font-size:12px">Target Window:</span>
+              <select id="macroTargetWindow" onchange="updateMacroTarget(this.value)" style="flex:1;min-width:130px">
+                <option value="ProjectBakery">Fast Food Simulator (ProjectBakery)</option>
+                <option value="Generals">C&amp;C Generals Zero Hour (generals.exe)</option>
+                <option value="Active Window">Active Window (Any PC Game)</option>
+                <option value="Project Zomboid">Project Zomboid</option>
+                <option value="Left 4 Dead 2">Left 4 Dead 2</option>
+                <option value="Minecraft">Minecraft</option>
+              </select>
+              <input id="macroTestKey" type="text" value="1" placeholder="Key (e.g. 1, SPACE)" style="width:90px;text-align:center;font-family:Consolas,monospace" />
+              <button class="btn btn-sm btn-blue" onclick="testMacroKey()">▶ Test Key</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="catalog-controls" style="border-radius:12px;border:1px solid var(--border);margin-bottom:12px;flex-direction:row;align-items:center;flex-wrap:wrap;justify-content:space-between">
+          <input id="macroFilterInput" class="catalog-search" type="text" placeholder="Filter rule, gift or key..." oninput="renderEditors(appState?.config)" style="max-width:320px" />
+          <div class="coin-tabs" id="macroTypeTabs">
+            <button class="coin-tab active" data-mtype="all" onclick="setMacroFilterType('all')">All</button>
+            <button class="coin-tab" data-mtype="gift" onclick="setMacroFilterType('gift')">🎁 Gifts</button>
+            <button class="coin-tab" data-mtype="likes" onclick="setMacroFilterType('likes')">❤️ Likes</button>
+            <button class="coin-tab" data-mtype="follow" onclick="setMacroFilterType('follow')">👤 Follows</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ON</th>
+                <th>TRIGGER &amp; GIFT</th>
+                <th>ACTION / EFFECT</th>
+                <th>COMMAND</th>
+                <th>MACRO KEY</th>
+                <th>FIRED</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="giftActionsTable"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PAGE 3: TIMER & GOALS -->
+      <section id="page-settings" class="page">
+        <div class="page-header">
+          <div class="page-title-row"><h1 class="page-title">Timer, Goals &amp; Spin Wheel</h1></div>
+          <button class="btn btn-blue" onclick="saveTimerGoals()">Save All Changes</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>⏱️ Subathon Timer (Set 2 Hours, Tap-Tap, etc.)</h3>
+            </div>
+            <div class="row" style="flex-wrap:wrap">
+              <button class="btn btn-sm" onclick="setTimerPreset(1800)">30m</button>
+              <button class="btn btn-sm" onclick="setTimerPreset(3600)">1 Hour</button>
+              <button class="btn btn-sm btn-blue" onclick="setTimerPreset(7200)">2 Hours</button>
+              <button class="btn btn-sm" onclick="setTimerPreset(10800)">3 Hours</button>
+              <button class="btn btn-sm" onclick="setTimerPreset(18000)">5 Hours</button>
+              <button class="btn btn-sm" onclick="setTimerPreset(43200)">12 Hours</button>
+            </div>
+            <div class="row">
+              <button class="btn btn-sm btn-green" onclick="timerCmd('start')">▶ Start</button>
+              <button class="btn btn-sm" onclick="timerCmd('pause')">⏸ Pause</button>
+              <button class="btn btn-sm" onclick="timerCmd('add', 60)">+1m</button>
+              <button class="btn btn-sm" onclick="timerCmd('add', 600)">+10m</button>
+              <button class="btn btn-sm" onclick="timerCmd('add', 3600)">+1h</button>
+              <button class="btn btn-sm" onclick="timerCmd('reset')">↺ Reset</button>
+            </div>
+            <div class="row">
+              <span style="width:185px;color:var(--text-dim)">Start Duration (Minutes):</span>
+              <input id="cfgTimerInitMin" type="number" min="1" style="flex:1" />
+            </div>
+            <div class="row">
+              <span style="width:185px;color:var(--text-dim)">Tap-Tap (Sec per Tap/Like):</span>
+              <input id="cfgTimerSecTap" type="number" step="0.1" style="flex:1" />
+            </div>
+            <div class="row">
+              <span style="width:185px;color:var(--text-dim)">Seconds Added per Coin:</span>
+              <input id="cfgTimerSecCoin" type="number" step="0.5" style="flex:1" />
+            </div>
+            <div class="row">
+              <span style="width:185px;color:var(--text-dim)">Seconds Added per Follow:</span>
+              <input id="cfgTimerSecFollow" type="number" step="1" style="flex:1" />
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>🎯 Stream Goals &amp; Gift Jar</h3>
+              <button class="btn btn-sm" onclick="resetGoals()">Reset Progress to 0</button>
+            </div>
+            <div class="row"><span style="width:175px;color:var(--text-dim)">Coin Goal Target:</span><input id="cfgGoalCoins" type="number" style="flex:1" /></div>
+            <div class="row"><span style="width:175px;color:var(--text-dim)">Like Goal Target:</span><input id="cfgGoalLikes" type="number" style="flex:1" /></div>
+            <div class="row"><span style="width:175px;color:var(--text-dim)">Follower Goal Target:</span><input id="cfgGoalFollows" type="number" style="flex:1" /></div>
+            <div class="row"><span style="width:175px;color:var(--text-dim)">Gift Jar Capacity:</span><input id="cfgJarCap" type="number" style="flex:1" /></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>🎡 Wheel of Actions Slices</h3>
+              <div style="display:flex;gap:6px">
+                <button class="btn btn-sm" onclick="addWheelSlice()">+ Add Slice</button>
+                <button class="btn btn-sm btn-blue" onclick="saveWheelConfig()">Save Wheel</button>
+              </div>
+            </div>
+            <div class="row">
+              <span style="width:150px;color:var(--text-dim)">Auto-Spin on Gift:</span>
+              <input id="wheelTriggerGift" type="text" style="flex:1" />
+            </div>
+            <div id="wheelSlicesList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 4: SOUND & VOICE -->
+      <section id="page-sounds" class="page">
+        <div class="page-header">
+          <div class="page-title-row"><h1 class="page-title">Sound FX &amp; AI Voice (TTS)</h1></div>
+          <button class="btn btn-blue" onclick="saveAudioConfig()">Save Audio Settings</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel-card">
+            <div class="panel-head"><h3>🔊 Quick Soundboard (Click to Play)</h3></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <button class="btn" onclick="TikPulse.playSound('coin',0.85)">💰 Coin / Cash Ding</button>
+              <button class="btn" onclick="TikPulse.playSound('gift',0.85)">🎁 Gift Chime</button>
+              <button class="btn" onclick="TikPulse.playSound('win',0.85)">🏆 Victory Fanfare</button>
+              <button class="btn" onclick="TikPulse.playSound('big_gift',0.85)">🌌 Big Gift Synth</button>
+              <button class="btn" onclick="TikPulse.playSound('hype',0.85)">⚡ Hype Arcade</button>
+              <button class="btn btn-red" onclick="TikPulse.playSound('siren',0.85)">🚨 Silent Hill Siren</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head"><h3>🗣️ AI Voice (Text-to-Speech)</h3></div>
+            <label class="switch-row"><span>Enable Alert Sound Effects</span><input id="cfgSoundsOn" type="checkbox" /></label>
+            <label class="switch-row"><span>Enable AI Voice (Text-to-Speech)</span><input id="cfgTtsOn" type="checkbox" /></label>
+            <label class="switch-row"><span>Read Gift Alerts Out Loud</span><input id="cfgTtsGifts" type="checkbox" /></label>
+            <label class="switch-row"><span>Read Viewer Chat Out Loud</span><input id="cfgTtsChat" type="checkbox" /></label>
+            <label class="switch-row"><span>Read New Followers Out Loud</span><input id="cfgTtsFollows" type="checkbox" /></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 5: GIFT TESTER & LIVE SESSION ANALYTICS -->
+      <section id="page-gifts" class="page">
+        <div class="page-header">
+          <div class="page-title-row">
+            <h1 class="page-title">Session Analytics &amp; Gift Lab</h1>
+            <span id="testerGiftCount" class="status-tag">Loading gifts...</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:12px;color:var(--text-dim)">1 USD =</span>
+            <input id="phpRateInput" type="number" value="58" min="1" max="500" style="width:60px;padding:4px 6px;font-size:12px" oninput="updateSessionAnalytics()" />
+            <span style="font-size:12px;color:var(--text-dim)">PHP</span>
+            <button class="btn btn-sm" onclick="copySessionRecap()">Copy Recap</button>
+            <button class="btn btn-sm btn-blue" onclick="syncGiftCatalog()">↻ Sync PH Gifts</button>
+          </div>
+        </div>
+
+        <!-- Clean 4-Card Live Session Earnings & Metrics Strip -->
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px">
+          <div class="panel-card" style="padding:12px 14px;margin:0">
+            <div style="font-size:11px;color:var(--text-dim);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">Est. Creator Payout</div>
+            <div id="anPayoutPhp" style="font-size:22px;font-weight:900;color:var(--green);margin-top:4px;font-variant-numeric:tabular-nums">PHP 0.00</div>
+            <div id="anPayoutUsd" style="font-size:11px;color:var(--text-dim);margin-top:2px">$0.00 USD (~$0.005 / coin)</div>
+          </div>
+          <div class="panel-card" style="padding:12px 14px;margin:0">
+            <div style="font-size:11px;color:var(--text-dim);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">Session Coins</div>
+            <div id="anTotalCoins" style="font-size:22px;font-weight:900;color:var(--gold);margin-top:4px;font-variant-numeric:tabular-nums">0</div>
+            <div id="anGiftCount" style="font-size:11px;color:var(--text-dim);margin-top:2px">0 gifts received</div>
+          </div>
+          <div class="panel-card" style="padding:12px 14px;margin:0">
+            <div style="font-size:11px;color:var(--text-dim);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">Unique Gifters</div>
+            <div id="anUniqueGifters" style="font-size:22px;font-weight:900;color:#f8fafc;margin-top:4px;font-variant-numeric:tabular-nums">0</div>
+            <div id="anNewFollows" style="font-size:11px;color:var(--text-dim);margin-top:2px">0 new follows</div>
+          </div>
+          <div class="panel-card" style="padding:12px 14px;margin:0">
+            <div style="font-size:11px;color:var(--text-dim);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">Engagement</div>
+            <div id="anTotalLikes" style="font-size:22px;font-weight:900;color:var(--accent);margin-top:4px;font-variant-numeric:tabular-nums">0</div>
+            <div id="anViewers" style="font-size:11px;color:var(--text-dim);margin-top:2px">0 live viewers</div>
+          </div>
+        </div>
+
+        <!-- Clean Event Simulator & Live Event Log -->
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-bottom:14px">
+          <div class="panel-card" style="padding:12px 14px;margin:0">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong style="font-size:12px;letter-spacing:0.05em;text-transform:uppercase;color:#e2e8f0">Event Simulator</strong>
+              <span style="font-size:11px;color:var(--text-dim)">Test rules offline or live</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px">
+              <button class="btn btn-sm" onclick="simGift('Rose',1,'🌹')">Rose ×1</button>
+              <button class="btn btn-sm" onclick="simGift('Ice Cream Cone',1,'🍦')">Ice Cream ×1</button>
+              <button class="btn btn-sm" onclick="simGift('Doughnut',30,'🍩')">Doughnut ×1</button>
+              <button class="btn btn-sm" onclick="simGift('Cap',99,'🎩')">Cap ×1</button>
+              <button class="btn btn-sm" onclick="simGift('Corgi',299,'🐶')">Corgi ×1</button>
+              <button class="btn btn-sm" onclick="simGift('Galaxy',1000,'🌌')">Galaxy ×1</button>
+              <button class="btn btn-sm" onclick="simLike(50)">+50 Likes</button>
+              <button class="btn btn-sm" onclick="simFollow()">+1 Follow</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 56px 66px auto;gap:6px;align-items:center">
+              <input id="simUserInp" type="text" value="TestViewer" placeholder="Viewer" style="padding:6px 8px;font-size:12px" />
+              <input id="simGiftInp" type="text" value="Rose" placeholder="Gift Name" style="padding:6px 8px;font-size:12px" />
+              <input id="simQtyInp" type="number" value="1" min="1" max="99" placeholder="Qty" style="padding:6px;font-size:12px" />
+              <input id="simCoinsInp" type="number" value="1" min="1" placeholder="Coins" style="padding:6px;font-size:12px" />
+              <button class="btn btn-sm btn-blue" onclick="sendCustomSimGift()">Send</button>
+            </div>
+          </div>
+
+          <div class="panel-card" style="padding:12px 14px;margin:0;display:flex;flex-direction:column">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <strong style="font-size:12px;letter-spacing:0.05em;text-transform:uppercase;color:#e2e8f0">Live Event Log</strong>
+              <button class="btn btn-sm" style="padding:2px 8px;font-size:10.5px" onclick="clearLiveEventLog()">Clear</button>
+            </div>
+            <div id="liveEventFeed" style="flex:1;max-height:110px;overflow-y:auto;font-size:11.5px;color:var(--text-dim);display:flex;flex-direction:column;gap:4px">
+              <div style="opacity:0.6">Waiting for live or simulated events...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="catalog-controls" style="border-radius:12px;border:1px solid var(--border);margin-bottom:14px">
+          <input id="testerSearchInput" class="catalog-search" type="text" placeholder="Search gift name or coin amount (e.g. Rose, TikTok, 1000)..." oninput="renderGiftCatalog()" />
+          <div class="coin-tabs" id="testerCoinTabs">
+            <button class="coin-tab active" data-range="all" onclick="setTesterCoinRange('all')">All</button>
+            <button class="coin-tab" data-range="1-10" onclick="setTesterCoinRange('1-10')">1–10</button>
+            <button class="coin-tab" data-range="11-99" onclick="setTesterCoinRange('11-99')">11–99</button>
+            <button class="coin-tab" data-range="100-999" onclick="setTesterCoinRange('100-999')">100–999</button>
+            <button class="coin-tab" data-range="1000+" onclick="setTesterCoinRange('1000+')">1,000+</button>
+          </div>
+        </div>
+        <div id="giftCatalogGrid" class="gift-grid"></div>
+      </section>
+
+      <!-- PAGE 6: STREAMERS (OWNER PERMISSION GATE) -->
+      <section id="page-streamers" class="page">
+        <div class="page-header">
+          <div class="page-title-row">
+            <h1 class="page-title">Streamer Permissions</h1>
+            <span class="status-tag">Only @rondavidin can approve other TikTok streamers</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sm" onclick="copyJoinLink()">📋 Copy Join Link (/join)</button>
+            <button class="btn btn-sm btn-blue" onclick="window.open('/join','_blank')">↗ Open Join Page</button>
+            <button class="btn btn-sm" onclick="loadStreamers()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:14px">
+          <div class="panel-head">
+            <h3>🔗 Invite Another TikTok Streamer</h3>
+          </div>
+          <div style="font-size:13px;color:var(--text-dim);margin-bottom:10px">
+            Share the join link below. Streamers can enter their <code>@tiktok_username</code> and request access — they cannot connect until you click <b>Approve</b> here.
+          </div>
+          <div id="joinLinksBox" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <input id="addStreamerUser" type="text" placeholder="Pre-approve @tiktok_username" style="flex:1;min-width:180px" />
+            <input id="addStreamerNick" type="text" placeholder="Nickname (optional)" style="width:180px" />
+            <button class="btn btn-blue" onclick="addApprovedStreamer()">+ Approve Streamer</button>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:14px">
+          <div class="panel-head">
+            <h3>⏳ Pending Join Requests (<span id="pendingCountText">0</span>)</h3>
+          </div>
+          <div id="pendingStreamersList" style="color:var(--text-dim);font-size:13px">No pending requests.</div>
+        </div>
+
+        <div class="table-card">
+          <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+            <strong>✅ Approved Streamers</strong>
+            <span style="font-size:12px;color:var(--text-dim)">Owner (@rondavidin) always has full access</span>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>TIKTOK STREAMER</th>
+                <th>STATUS</th>
+                <th>NOTE</th>
+                <th>LAST SEEN</th>
+                <th style="text-align:right">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="approvedStreamersBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Live Interactive Preview + Built-in Customize & Audio Modal -->
+  <div id="previewModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="previewTitle">Overlay Preview</strong>
+        <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="simGift('Rose', 1, '🌹')">Test 🌹 Rose</button>
+          <button class="btn btn-sm" onclick="simGift('Doughnut', 30, '🍩')">Test 🍩 Donut</button>
+          <button class="btn btn-sm" onclick="simGift('Corgi', 299, '🐶')">Test 🐶 Corgi</button>
+          <button class="btn btn-sm" onclick="simGift('Galaxy', 1000, '🌌')">Test 🌌 Galaxy</button>
+          <button class="btn btn-sm" onclick="simLike(1)">Test 👆 Tap (-0.5s)</button>
+          <button class="btn btn-sm" onclick="simFollow()">Test +Follow</button>
+          <button class="btn btn-sm btn-red" onclick="resetAllStats()">↺ Reset</button>
+          <button class="btn btn-sm btn-blue" onclick="copyCurrentPreviewUrl()">📋 Copy LIVE Studio Link</button>
+          <button class="btn btn-sm btn-red" onclick="closePreview()">Close ✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <iframe id="previewFrame" src="about:blank"></iframe>
+        <aside id="modalInspector" class="modal-inspector"></aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- TikTok Gift Catalog Picker Modal -->
+  <div id="giftCatalogModal" class="modal-backdrop">
+    <div class="catalog-modal">
+      <div class="catalog-head">
+        <div>
+          <div style="font-size:16px;font-weight:800;color:#fff">🎁 TikTok Gift Catalog</div>
+          <div id="modalCatalogMeta" style="font-size:12px;color:var(--text-dim);margin-top:2px">Loading gifts (PH)...</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn btn-sm btn-blue" onclick="syncGiftCatalog()">↻ Sync PH</button>
+          <button class="btn btn-sm btn-red" onclick="closeGiftCatalogModal()">✕</button>
+        </div>
+      </div>
+      <div class="catalog-controls">
+        <input id="modalCatalogSearch" class="catalog-search" type="text" placeholder="Search gift name or coin amount (e.g. Rose, TikTok, 1000)..." oninput="renderGiftCatalogModal()" />
+        <div class="coin-tabs" id="modalCoinTabs">
+          <button class="coin-tab active" data-range="all" onclick="setModalCoinRange('all')">All</button>
+          <button class="coin-tab" data-range="1-10" onclick="setModalCoinRange('1-10')">1–10</button>
+          <button class="coin-tab" data-range="11-99" onclick="setModalCoinRange('11-99')">11–99</button>
+          <button class="coin-tab" data-range="100-999" onclick="setModalCoinRange('100-999')">100–999</button>
+          <button class="coin-tab" data-range="1000+" onclick="setModalCoinRange('1000+')">1,000+</button>
+        </div>
+      </div>
+      <div id="modalCatalogGrid" class="catalog-grid"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Copied!</div>
+
+  <script src="/overlay-common.js?v=42"></script>
+  <script src="/dashboard.js?v=32"></script>
+</body>
+</html>

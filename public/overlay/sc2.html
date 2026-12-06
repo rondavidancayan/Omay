@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — StarCraft II Interactive Tactical HUD</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      color: #e2e8f0;
+    }
+
+    /* Tactical Vignette */
+    .vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 2;
+      opacity: 0; transition: opacity 0.35s ease;
+      background: radial-gradient(circle at center, transparent 48%, rgba(56, 189, 248, 0.38) 100%);
+    }
+    .vignette.zerg { background: radial-gradient(circle at center, transparent 45%, rgba(168, 85, 247, 0.65) 100%); }
+    .vignette.nuke { background: radial-gradient(circle at center, rgba(250, 204, 21, 0.22) 10%, rgba(220, 38, 38, 0.88) 100%); }
+    .vignette.active { opacity: 1; animation: scPulse 1s ease-in-out infinite alternate; }
+    @keyframes scPulse { from { opacity: 0.55; } to { opacity: 0.95; } }
+
+    /* Top-Right SC2 Resource Bar (Minerals / Vespene / Supply / Race Mode) */
+    .res-bar {
+      position: fixed; top: 16px; right: 16px; z-index: 15;
+      display: flex; align-items: center; gap: 12px;
+      background: linear-gradient(160deg, rgba(8, 16, 30, 0.94), rgba(5, 10, 20, 0.96));
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 24px rgba(14, 165, 233, 0.35);
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 12.5px; font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .res-item { display: flex; align-items: center; gap: 5px; }
+    .res-min { color: #38bdf8; }
+    .res-gas { color: #4ade80; }
+    .res-sup { color: #facc15; }
+    .res-div { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.14); }
+
+    /* Top-Left Tactical Choice / Nuclear Alert Banner */
+    .tactical-banner {
+      position: fixed; top: 16px; left: 16px; z-index: 15;
+      background: rgba(8, 16, 30, 0.94);
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 12px; font-weight: 900; letter-spacing: 1px;
+      color: #7dd3fc; text-transform: uppercase;
+      opacity: 0; transform: translateY(-8px);
+      transition: all 0.25s ease;
+    }
+    .tactical-banner.show { opacity: 1; transform: translateY(0); }
+    .tactical-banner.nuke {
+      border-color: #ef4444; color: #fecaca;
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.75);
+      animation: nukeBlink 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes nukeBlink { from { transform: scale(1); } to { transform: scale(1.03); } }
+
+    /* Center Interactive Unit / Wave Stage */
+    .stage {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none; z-index: 10;
+    }
+    .unit-card {
+      width: 440px;
+      background: linear-gradient(175deg, rgba(10, 20, 38, 0.95), rgba(6, 10, 20, 0.98));
+      border: 2px solid #38bdf8;
+      box-shadow: 0 0 46px rgba(56, 189, 248, 0.55);
+      border-radius: 14px;
+      padding: 18px 20px;
+      text-align: center;
+      opacity: 0; transform: scale(0.75);
+      transition: all 0.24s cubic-bezier(.17,.89,.32,1.25);
+    }
+    .unit-card.show { opacity: 1; transform: scale(1); }
+    .unit-card.zerg { border-color: #a855f7; box-shadow: 0 0 46px rgba(168, 85, 247, 0.6); }
+    .unit-card.protoss { border-color: #facc15; box-shadow: 0 0 46px rgba(250, 204, 21, 0.55); }
+    .unit-card.nuke { border-color: #ef4444; box-shadow: 0 0 54px rgba(239, 68, 68, 0.8); animation: scShake 0.14s infinite; }
+    @keyframes scShake {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-4px, 2px); }
+      50% { transform: translate(4px, -2px); }
+      75% { transform: translate(-2px, -3px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    .u-art { height: 155px; display: grid; place-items: center; margin-bottom: 6px; filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.55)); }
+    .u-tag { font-size: 10.5px; letter-spacing: 2.2px; font-weight: 900; text-transform: uppercase; color: #38bdf8; }
+    .unit-card.zerg .u-tag { color: #c084fc; }
+    .unit-card.protoss .u-tag { color: #fde047; }
+    .unit-card.nuke .u-tag { color: #f87171; }
+    .u-name { font-size: 25px; font-weight: 900; color: #fff; margin: 4px 0; letter-spacing: 1px; }
+    .u-sub { font-size: 12.5px; color: #cbd5e1; margin-bottom: 12px; font-weight: 600; }
+
+    .hp-wrap { background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.45); height: 14px; border-radius: 6px; overflow: hidden; }
+    .hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc); transition: width 0.2s ease; }
+    .unit-card.zerg .hp-fill { background: linear-gradient(90deg, #7e22ce, #a855f7, #d8b4fe); }
+    .unit-card.protoss .hp-fill { background: linear-gradient(90deg, #ca8a04, #facc15, #fef08a); }
+    .unit-card.nuke .hp-fill { background: linear-gradient(90deg, #991b1b, #ef4444, #fca5a5); }
+    .hp-label { font-size: 11px; color: #94a3b8; margin-top: 6px; font-weight: 800; }
+
+    /* Bottom Commander Support / Supply Drop Card */
+    .buff-drop {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) scale(0.82);
+      background: linear-gradient(135deg, rgba(10, 26, 40, 0.96), rgba(8, 14, 24, 0.98));
+      border: 2px solid #22c55e;
+      box-shadow: 0 0 34px rgba(34, 197, 94, 0.5);
+      border-radius: 13px;
+      padding: 12px 20px;
+      display: flex; align-items: center; gap: 14px;
+      opacity: 0; pointer-events: none;
+      transition: all 0.24s cubic-bezier(.18,.89,.32,1.28);
+      z-index: 20; min-width: 360px;
+    }
+    .buff-drop.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    .buff-tag { font-size: 10px; font-weight: 900; color: #4ade80; letter-spacing: 2px; text-transform: uppercase; }
+    .buff-title { font-size: 18px; font-weight: 900; color: #fff; margin: 2px 0; }
+    .buff-sub { font-size: 11.5px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div id="vignette" class="vignette"></div>
+
+  <div class="res-bar">
+    <div class="res-item res-min">💎 <span id="scMinerals">50</span></div>
+    <div class="res-div"></div>
+    <div class="res-item res-gas">🧪 <span id="scGas">0</span></div>
+    <div class="res-div"></div>
+    <div class="res-item res-sup">⚡ <span id="scSupply">12</span>/200</div>
+  </div>
+
+  <div id="tacticalBanner" class="tactical-banner">📡 TACTICAL COMMAND READY</div>
+
+  <div class="stage">
+    <div id="unitCard" class="unit-card">
+      <div id="uArt" class="u-art"></div>
+      <div id="uTag" class="u-tag">TERRAN FLEET</div>
+      <div id="uName" class="u-name">BATTLECRUISER</div>
+      <div id="uSub" class="u-sub">Deployed by Viewer</div>
+      <div class="hp-wrap"><div id="hpFill" class="hp-fill"></div></div>
+      <div id="hpLabel" class="hp-label">SHIELD / HP: 100%</div>
+    </div>
+  </div>
+
+  <div id="buffDrop" class="buff-drop">
+    <div id="buffArt"></div>
+    <div>
+      <div class="buff-tag">COMMANDER SUPPORT DROP</div>
+      <div id="buffTitle" class="buff-title">CALLDOWN MULE</div>
+      <div id="buffSub" class="buff-sub">Sent by Viewer</div>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=41"></script>
+  <script>
+    let minerals = 50;
+    let gas = 0;
+    let supply = 12;
+    let activeUnit = null;
+    let maxHp = 100;
+    let curHp = 100;
+    let hideTimer = null;
+
+    const UNITS = {
+      zerglings: {
+        race: 'zerg', tag: 'ZERG SWARM', name: '6x ZERGLING RUSH', hp: 120,
+        svg: `<svg width="130" height="120" viewBox="0 0 130 120" fill="none"><ellipse cx="65" cy="68" rx="34" ry="22" fill="#581c87" stroke="#c084fc" stroke-width="3"/><path d="M40 50L22 30M90 50L108 30M48 84L32 104M82 84L98 104" stroke="#d8b4fe" stroke-width="5" stroke-linecap="round"/><circle cx="54" cy="62" r="4" fill="#facc15"/><circle cx="76" cy="62" r="4" fill="#facc15"/></svg>`
+      },
+      banelings: {
+        race: 'zerg', tag: 'EXPLOSIVE SWARM', name: 'BANELING BUST!', hp: 160,
+        svg: `<svg width="130" height="120" viewBox="0 0 130 120" fill="none"><circle cx="65" cy="64" r="34" fill="#3f6212" stroke="#a3e635" stroke-width="3.5"/><circle cx="65" cy="60" r="20" fill="#84cc16" opacity="0.85"/><circle cx="52" cy="72" r="4" fill="#ecfccb"/><circle cx="78" cy="72" r="4" fill="#ecfccb"/></svg>`
+      },
+      mutalisks: {
+        race: 'zerg', tag: 'AIR HARASS', name: 'MUTALISK FLOCK', hp: 220,
+        svg: `<svg width="140" height="120" viewBox="0 0 140 120" fill="none"><path d="M20 55C45 25 95 25 120 55C95 48 82 60 70 86C58 60 45 48 20 55Z" fill="#6b21a8" stroke="#d8b4fe" stroke-width="3"/><circle cx="70" cy="48" r="10" fill="#a855f7"/></svg>`
+      },
+      dark_templar: {
+        race: 'protoss', tag: 'NERAZIM STEALTH', name: 'DARK TEMPLAR AMBUSH', hp: 260,
+        svg: `<svg width="130" height="120" viewBox="0 0 130 120" fill="none"><path d="M65 20L90 58L78 100H52L40 58Z" fill="#1e1b4b" stroke="#22c55e" stroke-width="2.5"/><path d="M24 72L106 42" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/><circle cx="58" cy="48" r="3.5" fill="#4ade80"/><circle cx="72" cy="48" r="3.5" fill="#4ade80"/></svg>`
+      },
+      nydus: {
+        race: 'zerg', tag: 'MAIN BASE BREACH', name: 'NYDUS WORM INVASION', hp: 400,
+        svg: `<svg width="130" height="120" viewBox="0 0 130 120" fill="none"><ellipse cx="65" cy="96" rx="44" ry="12" fill="#3b0764" stroke="#a855f7" stroke-width="2.5"/><path d="M40 96C40 48 48 24 65 24C82 24 90 48 90 96Z" fill="#581c87" stroke="#d8b4fe" stroke-width="3"/><circle cx="65" cy="46" r="14" fill="#0f172a" stroke="#f43f5e" stroke-width="3"/></svg>`
+      },
+      void_rays: {
+        race: 'protoss', tag: 'PRISMATIC BEAM', name: 'VOID RAY FLEET', hp: 480,
+        svg: `<svg width="140" height="120" viewBox="0 0 140 120" fill="none"><polygon points="70,18 112,56 70,96 28,56" fill="#1e293b" stroke="#facc15" stroke-width="3"/><circle cx="70" cy="56" r="14" fill="#38bdf8" stroke="#fef08a" stroke-width="2.5"/><line x1="70" y1="70" x2="70" y2="112" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/></svg>`
+      },
+      ultralisk: {
+        race: 'zerg', tag: 'HEAVY ASSAULT', name: 'ULTRALISK RAMPAGE', hp: 650,
+        svg: `<svg width="140" height="120" viewBox="0 0 140 120" fill="none"><rect x="34" y="34" width="72" height="54" rx="18" fill="#4c1d95" stroke="#c084fc" stroke-width="3.5"/><path d="M34 52L12 30L24 72M106 52L128 30L116 72" stroke="#fef08a" stroke-width="5" stroke-linecap="round"/><circle cx="56" cy="56" r="4.5" fill="#ef4444"/><circle cx="84" cy="56" r="4.5" fill="#ef4444"/></svg>`
+      },
+      nuke: {
+        race: 'nuke', tag: 'NUCLEAR LAUNCH DETECTED', name: 'GHOST TACTICAL NUKE', hp: 800,
+        svg: `<svg width="130" height="120" viewBox="0 0 130 120" fill="none"><circle cx="65" cy="60" r="42" fill="rgba(239,68,68,0.22)" stroke="#ef4444" stroke-width="3.5"/><polygon points="65,24 84,88 46,88" fill="#facc15" stroke="#ef4444" stroke-width="2.5"/><circle cx="65" cy="64" r="9" fill="#0f172a"/></svg>`
+      },
+      carriers: {
+        race: 'protoss', tag: 'GOLDEN ARMADA', name: 'CARRIER + INTERCEPTORS', hp: 900,
+        svg: `<svg width="145" height="120" viewBox="0 0 145 120" fill="none"><ellipse cx="72" cy="58" rx="52" ry="22" fill="#854d0e" stroke="#facc15" stroke-width="3.5"/><ellipse cx="72" cy="58" rx="22" ry="10" fill="#38bdf8"/><circle cx="28" cy="28" r="5" fill="#fde047"/><circle cx="116" cy="28" r="5" fill="#fde047"/><circle cx="42" cy="92" r="5" fill="#fde047"/><circle cx="104" cy="92" r="5" fill="#fde047"/></svg>`
+      },
+      battlecruiser: {
+        race: 'terran', tag: 'CAPITAL BOSS FLEET', name: 'BATTLECRUISER YAMATO', hp: 1200,
+        svg: `<svg width="150" height="120" viewBox="0 0 150 120" fill="none"><path d="M22 46H128L114 78H36Z" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/><rect x="52" y="28" width="46" height="20" rx="4" fill="#334155" stroke="#7dd3fc" stroke-width="2.5"/><circle cx="75" cy="62" r="10" fill="#facc15" stroke="#38bdf8" stroke-width="2.5"/></svg>`
+      }
+    };
+
+    const BUFFS = {
+      mule: { title: 'CALLDOWN MULE (+300 MINERALS)', min: 300, gas: 0, sup: 2 },
+      medivac: { title: 'STIMPACK + MEDIVAC HEAL', min: 50, gas: 25, sup: 2 },
+      chronoboost: { title: 'CHRONOBOOST PRODUCTION x2', min: 100, gas: 100, sup: 4 },
+      warp_zealots: { title: 'WARP-IN ZEALOT + IMMORTAL SQUAD', min: 0, gas: 0, sup: 8 },
+      siege_tanks: { title: 'DEPLOY SIEGE TANK LINE', min: 0, gas: 0, sup: 9 },
+      psi_storm: { title: 'HIGH TEMPLAR PSI STORM!', min: 0, gas: 0, sup: 4 },
+      jackpot: { title: 'MINERAL + VESPENE JACKPOT!', min: 1000, gas: 1000, sup: 12 },
+      emp: { title: 'GHOST EMP SHOCKWAVE!', min: 0, gas: 0, sup: 0 }
+    };
+
+    function updateResources() {
+      document.getElementById('scMinerals').textContent = minerals.toLocaleString();
+      document.getElementById('scGas').textContent = gas.toLocaleString();
+      document.getElementById('scSupply').textContent = Math.min(200, supply);
+    }
+
+    function updateHp() {
+      const pct = Math.max(0, Math.round((curHp / Math.max(1, maxHp)) * 100));
+      document.getElementById('hpFill').style.width = `${pct}%`;
+      document.getElementById('hpLabel').textContent =
+        curHp > 0
+          ? `SHIELD / HP: ${curHp} / ${maxHp} (TAP TO FOCUS FIRE!)`
+          : 'TARGET DESTROYED!';
+    }
+
+    function playSc2Sound(kind) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!window._scAc) window._scAc = new AC();
+        const ctx = window._scAc;
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        if (kind === 'nuke') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.linearRampToValueAtTime(320, now + 0.55);
+          g.gain.setValueAtTime(0.18, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(now); osc.stop(now + 0.62);
+        } else {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(kind === 'buff' ? 520 : 280, now);
+          osc.frequency.exponentialRampToValueAtTime(kind === 'buff' ? 880 : 140, now + 0.25);
+          g.gain.setValueAtTime(0.16, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(now); osc.stop(now + 0.3);
+        }
+      } catch (_) {}
+    }
+
+    function triggerUnit(key, sender, giftText) {
+      const u = UNITS[key] || UNITS.zerglings;
+      activeUnit = u;
+      maxHp = u.hp;
+      curHp = u.hp;
+      document.getElementById('uArt').innerHTML = u.svg;
+      document.getElementById('uTag').textContent = u.tag;
+      document.getElementById('uName').textContent = u.name;
+      document.getElementById('uSub').textContent = `Deployed by ${sender} (${giftText})`;
+      updateHp();
+
+      const card = document.getElementById('unitCard');
+      card.className = 'unit-card show ' + (u.race || '');
+      const vig = document.getElementById('vignette');
+      vig.className = 'vignette active ' + (u.race === 'zerg' ? 'zerg' : u.race === 'nuke' ? 'nuke' : '');
+
+      const banner = document.getElementById('tacticalBanner');
+      banner.textContent = u.race === 'nuke' ? '☢️ NUCLEAR LAUNCH DETECTED!' : `⚔️ ${u.name}`;
+      banner.className = 'tactical-banner show' + (u.race === 'nuke' ? ' nuke' : '');
+
+      playSc2Sound(u.race === 'nuke' ? 'nuke' : 'unit');
+
+      clearTimeout(hideTimer);
+      if (!location.search.includes('preview=1')) {
+        hideTimer = setTimeout(() => {
+          activeUnit = null;
+          card.classList.remove('show', 'nuke');
+          vig.classList.remove('active', 'zerg', 'nuke');
+          banner.classList.remove('show', 'nuke');
+        }, key === 'battlecruiser' || key === 'nuke' ? 11000 : 8000);
+      }
+    }
+
+    function triggerBuff(key, sender, giftText) {
+      const b = BUFFS[key] || BUFFS.mule;
+      minerals += b.min;
+      gas += b.gas;
+      supply = Math.min(200, supply + b.sup);
+      updateResources();
+
+      document.getElementById('buffArt').innerHTML = TikPulse.giftIconHtml(key === 'jackpot' ? 'Diamond' : key === 'siege_tanks' ? 'Cap' : 'Heart Me', '⚡', 44);
+      document.getElementById('buffTitle').textContent = b.title;
+      document.getElementById('buffSub').textContent = `Commander ${sender} (${giftText})`;
+      const drop = document.getElementById('buffDrop');
+      drop.classList.add('show');
+      clearTimeout(drop._t);
+      drop._t = setTimeout(() => drop.classList.remove('show'), 4600);
+      playSc2Sound('buff');
+
+      if (activeUnit && curHp > 0 && (key === 'siege_tanks' || key === 'psi_storm' || key === 'warp_zealots')) {
+        curHp = Math.max(0, curHp - 180);
+        updateHp();
+      }
+    }
+
+    function classifyGift(g) {
+      const n = (g.giftName || '').toLowerCase();
+      if (n.includes('ice')) return 'buff:mule';
+      if (n === 'heart me') return 'buff:medivac';
+      if (n.includes('perfume')) return 'buff:chronoboost';
+      if (n.includes('love')) return 'buff:warp_zealots';
+      if (n === 'cap') return 'buff:siege_tanks';
+      if (n.includes('crane')) return 'buff:psi_storm';
+      if (n.includes('confetti') || n.includes('diamond')) return 'buff:jackpot';
+      if (n.includes('tiktok')) return 'buff:emp';
+      if (n === 'gg') return 'banelings';
+      if (n.includes('finger')) return 'mutalisks';
+      if (n === 'rosa') return 'dark_templar';
+      if (n.includes('doughnut') || n.includes('donut')) return 'nydus';
+      if (n.includes('hand heart')) return 'void_rays';
+      if (n.includes('sunglass')) return 'ultralisk';
+      if (n.includes('corgi')) return 'nuke';
+      if (n.includes('money')) return 'carriers';
+      if (g.totalCoins >= 500 || n.includes('galaxy') || n.includes('lion') || n.includes('universe')) return 'battlecruiser';
+      return 'zerglings';
+    }
+
+    TikPulse.connect({
+      init(s) {
+        updateResources();
+        if (location.search.includes('preview=1')) {
+          setTimeout(() => triggerUnit('battlecruiser', 'VIP_Viewer', 'Galaxy x1 (Preview)'), 180);
+        }
+      },
+      gift(g) {
+        minerals += (Number(g.totalCoins) || 1) * 10;
+        updateResources();
+        const k = classifyGift(g);
+        if (k.startsWith('buff:')) {
+          triggerBuff(k.split(':')[1], g.nickname, `${g.giftName} x${g.repeatCount}`);
+        } else {
+          triggerUnit(k, g.nickname, `${g.giftName} x${g.repeatCount}`);
+        }
+      },
+      like(l) {
+        minerals += Math.max(1, Number(l.likeCount) || 1) * 2;
+        updateResources();
+        if (activeUnit && curHp > 0) {
+          curHp = Math.max(0, curHp - Math.max(1, Number(l.likeCount) || 1));
+          updateHp();
+        }
+      },
+      chat(c) {
+        const msg = String(c.comment || '').trim().toLowerCase();
+        if (msg === '!nuke') triggerUnit('nuke', c.nickname, '!nuke chat vote');
+        else if (msg === '!mule') triggerBuff('mule', c.nickname, '!mule chat vote');
+        else if (msg === '!tank') triggerBuff('siege_tanks', c.nickname, '!tank chat vote');
+        else if (msg === '!dt') triggerUnit('dark_templar', c.nickname, '!dt chat vote');
+      }
+    });
+  </script>
+</body>
+</html>

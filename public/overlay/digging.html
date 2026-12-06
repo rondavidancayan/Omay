@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMAY — Digging a Hole (Pro Broadcast Overlay)</title>
+  <script src="/overlay-common.js"></script>
+  <style>
+    :root {
+      --glass-top: rgba(12, 17, 29, 0.93);
+      --glass-bot: rgba(7, 10, 18, 0.95);
+      --stroke: rgba(148, 163, 184, 0.18);
+      --help: #22d3ee;
+      --help-soft: rgba(34, 211, 238, 0.14);
+      --troll: #fb3a65;
+      --troll-soft: rgba(251, 58, 101, 0.14);
+      --win: #34d399;
+      --gold: #fbbf24;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: transparent !important;
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hud-drag { position: fixed; z-index: 20; cursor: grab; }
+    .hud-drag:active { cursor: grabbing; }
+    .hud-drag.dragging {
+      outline: 1.5px dashed rgba(34, 211, 238, 0.8);
+      outline-offset: 4px;
+    }
+
+    /* Floating Shield Pill */
+    #shieldBanner {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 30; pointer-events: none;
+      display: none; align-items: center; gap: 8px;
+      padding: 6px 16px; border-radius: 999px;
+      background: rgba(7, 11, 20, 0.95);
+      border: 1.5px solid var(--help);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 20px rgba(34, 211, 238, 0.28);
+      font-size: 11.5px; font-weight: 800; letter-spacing: 0.09em;
+      text-transform: uppercase; color: var(--help);
+    }
+    #shieldBanner.active { display: flex; }
+    #shieldSec { color: #ffffff; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 900; }
+
+    /* Live Gift Trigger Toast */
+    #chaosAlert {
+      position: fixed; top: 54px; left: 50%;
+      transform: translateX(-50%) scale(0.92);
+      z-index: 29; pointer-events: none; opacity: 0;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.2, 1.25, 0.3, 1);
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 16px 7px 10px; border-radius: 999px;
+      background: rgba(7, 11, 20, 0.95);
+      border: 1.5px solid var(--troll);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(14px);
+      white-space: nowrap;
+    }
+    #chaosAlert.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    #chaosAlert.help { border-color: var(--help); }
+    #chaosAlert.blocked { border-color: var(--gold); }
+    .ca-ico {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: rgba(255,255,255,0.06);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ca-ico svg, .ca-ico img { width: 22px; height: 22px; object-fit: contain; }
+    .ca-user { font-size: 10.5px; font-weight: 700; color: var(--muted); line-height: 1.2; }
+    .ca-act { font-size: 13px; font-weight: 900; color: #fda4af; line-height: 1.2; letter-spacing: 0.02em; }
+    #chaosAlert.help .ca-act { color: var(--help); }
+    #chaosAlert.blocked .ca-act { color: var(--gold); }
+
+    /* Separated Independent Studio Panels */
+    #goalPanel  { top: 96px; left: 50%; transform: translateX(-50%); width: min(92vw, 376px); }
+    #helpPanel  { bottom: 14px; left: 14px; width: min(46.5vw, 384px); }
+    #trollPanel { bottom: 14px; right: 14px; width: min(46.5vw, 384px); }
+    .panel.col1 { width: 232px !important; }
+
+    .panel {
+      position: fixed;
+      background: linear-gradient(180deg, var(--glass-top), var(--glass-bot));
+      border: 1px solid var(--stroke);
+      border-radius: 16px;
+      overflow: hidden;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+    .panel-rim { height: 2.5px; width: 100%; }
+    .panel.goal  .panel-rim { background: linear-gradient(90deg, #0ea5e9, #22d3ee, #34d399); }
+    .panel.help  .panel-rim { background: linear-gradient(90deg, #06b6d4, #22d3ee, #34d399); }
+    .panel.troll .panel-rim { background: linear-gradient(90deg, #f43f5e, #fb3a65, #fb923c); }
+    .panel-body { padding: 11px 13px 12px; }
+
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 9px; padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .ph-title {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 11px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase;
+    }
+    .panel.goal  .ph-title { color: #38bdf8; }
+    .panel.help  .ph-title { color: var(--help); }
+    .panel.troll .ph-title { color: var(--troll); }
+    .ph-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; flex-shrink: 0; }
+    .ph-right { display: flex; align-items: center; gap: 5px; }
+    .ph-sub { font-size: 9.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.07em; }
+
+    /* Clean hover-only controls so the live broadcast stays spotless */
+    .pbtn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1;
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em;
+      padding: 2px 7px; border-radius: 6px; cursor: pointer;
+      opacity: 0; transition: opacity 0.16s ease, background 0.15s ease;
+    }
+    .panel:hover .pbtn, .panel.editing .pbtn { opacity: 1; }
+    .pbtn:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .pbtn.save { background: rgba(52, 211, 153, 0.22); border-color: var(--win); color: #a7f3d0; opacity: 1; }
+
+    /* Premium 2-Card Hero Stat Row inside Goal Panel */
+    .hero-stats { display: grid; grid-template-columns: 1.2fr 0.95fr; gap: 9px; }
+    .stat-card {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 11px;
+      padding: 8px 11px;
+    }
+    .stat-card.win-card {
+      background: linear-gradient(180deg, rgba(16, 42, 34, 0.82), rgba(10, 26, 22, 0.88));
+      border-color: rgba(52, 211, 153, 0.32);
+    }
+    .stat-lbl {
+      font-size: 9px; font-weight: 800; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #64748b;
+    }
+    .stat-card.win-card .stat-lbl { color: var(--win); }
+    .stat-val {
+      display: flex; align-items: baseline; gap: 3px; margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-big { font-size: 22px; font-weight: 900; color: #f8fafc; line-height: 1; letter-spacing: -0.02em; }
+    .stat-card.win-card .stat-big { color: var(--win); }
+    .stat-of { font-size: 12px; font-weight: 800; color: #38bdf8; }
+    .stat-card.win-card .stat-of { color: #a7f3d0; }
+
+    .goal-bar-wrap {
+      height: 7px; background: rgba(30, 41, 59, 0.9); border-radius: 999px;
+      overflow: hidden; margin-top: 10px;
+    }
+    .goal-bar-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #22d3ee, #34d399);
+      transition: width 0.25s ease;
+    }
+    .goal-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 9px; padding: 6px 10px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 10.5px; font-weight: 700; color: var(--muted);
+    }
+    .goal-footer.countdown { border-color: rgba(251, 191, 36, 0.6); color: var(--gold); background: rgba(251, 191, 36, 0.12); }
+    .goal-footer.complete  { border-color: rgba(52, 211, 153, 0.7); color: var(--win); background: rgba(52, 211, 153, 0.14); }
+    #goalPct { color: #38bdf8; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .timer-pill {
+      font-size: 10px; font-weight: 800; color: #94a3b8;
+      font-variant-numeric: tabular-nums; letter-spacing: 0.04em;
+    }
+    .mvp-row {
+      display: none; justify-content: space-between; align-items: center; gap: 8px;
+      margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 9.5px; font-weight: 700; color: #64748b;
+    }
+    .mvp-row.show { display: flex; }
+    .mvp-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
+    .mvp-h { color: var(--help); font-weight: 800; }
+    .mvp-t { color: var(--troll); font-weight: 800; }
+
+    .goal-edit-box {
+      display: none; flex-direction: column; gap: 6px;
+      margin-top: 9px; padding: 9px; border-radius: 10px;
+      background: rgba(11, 17, 30, 0.96); border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .ge-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted); }
+
+    /* Precise Clean Gift Cards */
+    .gift-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .panel.col1 .gift-grid { grid-template-columns: 1fr; }
+    .panel.editing .gift-grid { grid-template-columns: 1fr; }
+
+    .g-row {
+      display: flex; align-items: center; gap: 9px;
+      padding: 6px 8px; border-radius: 11px;
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid rgba(255, 255, 255, 0.065);
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .g-row:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.14); }
+    .g-row.hit { transform: scale(1.035); background: var(--troll-soft); border-color: var(--troll); }
+    .panel.help .g-row.hit { background: var(--help-soft); border-color: var(--help); }
+
+    .g-ico {
+      width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .g-ico svg, .g-ico img { width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); }
+
+    .g-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .g-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .g-name { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .g-coins {
+      font-size: 9px; font-weight: 800; color: var(--gold);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      padding: 1px 5px; border-radius: 999px; flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .g-act { font-size: 10px; font-weight: 700; color: #fda4af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .panel.help .g-act { color: #67e8f9; }
+
+    /* Inline Editor Inputs */
+    .edit-row {
+      display: grid; grid-template-columns: 1fr 54px 1.15fr; gap: 5px;
+      align-items: center; padding: 4px 6px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    }
+    .edit-inp {
+      width: 100%; background: rgba(7, 11, 20, 0.96); color: #fff;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 6px;
+      padding: 3px 6px; font-size: 10.5px; font-weight: 700; outline: none;
+    }
+    .edit-inp:focus { border-color: #38bdf8; }
+    .title-inp {
+      background: rgba(7, 11, 20, 0.96); color: inherit;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 6px;
+      padding: 2px 6px; font-size: 11px; font-weight: 900; width: 125px; outline: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Active Shield Pill -->
+  <div id="shieldBanner">
+    <span>TROLL SHIELD</span>
+    <span id="shieldSec">0.0s</span>
+  </div>
+
+  <!-- Live Gift Alert Pill -->
+  <div id="chaosAlert">
+    <div id="caIco" class="ca-ico"></div>
+    <div>
+      <div id="caUser" class="ca-user">@viewer</div>
+      <div id="caAct" class="ca-act">SMALL SCOOP</div>
+    </div>
+  </div>
+
+  <!-- Separated Panel 0: PREMIUM DIG GOAL + WINS (0 / 5) + 5s AUTO-RESET -->
+  <div id="goalPanel" class="panel goal hud-drag" data-key="goal">
+    <div class="panel-rim"></div>
+    <div class="panel-body">
+      <div class="panel-head">
+        <span class="ph-title"><span class="ph-dot"></span>DIGGING CHALLENGE</span>
+        <div class="ph-right">
+          <span class="timer-pill" id="roundTimer">00:00</span>
+          <button class="pbtn" onclick="calibrateZero()" title="Set current spot as 0m">0m</button>
+          <button class="pbtn" id="goalEditBtn" onclick="toggleGoalEdit()">Edit</button>
+        </div>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-card">
+          <div class="stat-lbl">DEPTH GOAL</div>
+          <div class="stat-val">
+            <span class="stat-big" id="depthNow">0m</span>
+            <span class="stat-of">/ <span id="goalTarget">100</span>m</span>
+          </div>
+        </div>
+        <div class="stat-card win-card">
+          <div class="stat-lbl">SERIES WINS</div>
+          <div class="stat-val">
+            <span class="stat-big" id="winNow">0</span>
+            <span class="stat-of">/ <span id="winTarget">5</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="goal-bar-wrap"><div class="goal-bar-fill" id="goalBarFill"></div></div>
+
+      <div class="goal-footer" id="goalFooter">
+        <span id="goalStatusText">100m remaining • 5s auto-reset</span>
+        <span id="goalPct">0%</span>
+      </div>
+
+      <div class="mvp-row" id="mvpRow">
+        <span class="mvp-item">TOP HELP: <span class="mvp-h" id="mvpHelp">—</span></span>
+        <span class="mvp-item" style="text-align:right">TOP TROLL: <span class="mvp-t" id="mvpTroll">—</span></span>
+      </div>
+
+      <div class="goal-edit-box" id="goalEditBox">
+        <div class="ge-row">
+          <span>DEPTH GOAL (M)</span>
+          <div style="display:flex;gap:4px">
+            <input id="goalInput" class="edit-inp" type="number" min="5" max="5000" value="100" style="width:62px" />
+            <button class="pbtn save" onclick="saveGoalEdit()">Apply</button>
+          </div>
+        </div>
+        <div class="ge-row">
+          <span>WIN TARGET</span>
+          <div style="display:flex;gap:4px">
+            <input id="winTargetInput" class="edit-inp" type="number" min="1" max="99" value="5" style="width:48px" />
+            <button class="pbtn save" onclick="saveWinTarget()">Set</button>
+            <button class="pbtn" style="opacity:1" onclick="resetWins()">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Separated Panel 1: HELP ME DIG -->
+  <div id="helpPanel" class="panel help hud-drag" data-key="help">
+    <div class="panel-rim"></div>
+    <div class="panel-body">
+      <div class="panel-head">
+        <span class="ph-title"><span class="ph-dot"></span><span id="helpTitleText">HELP ME DIG</span></span>
+        <div class="ph-right">
+          <span class="ph-sub">VOXEL DIG</span>
+          <button class="pbtn" onclick="toggleCols('helpPanel')" title="Switch 1 or 2 columns">1/2</button>
+          <button class="pbtn" id="helpEditBtn" onclick="toggleEdit('help')">Edit</button>
+        </div>
+      </div>
+      <div id="helpList" class="gift-grid"></div>
+    </div>
+  </div>
+
+  <!-- Separated Panel 2: TROLL ME -->
+  <div id="trollPanel" class="panel troll hud-drag" data-key="troll">
+    <div class="panel-rim"></div>
+    <div class="panel-body">
+      <div class="panel-head">
+        <span class="ph-title"><span class="ph-dot"></span><span id="trollTitleText">TROLL ME</span></span>
+        <div class="ph-right">
+          <span class="ph-sub">DIRT FILL</span>
+          <button class="pbtn" onclick="toggleCols('trollPanel')" title="Switch 1 or 2 columns">1/2</button>
+          <button class="pbtn" id="trollEditBtn" onclick="toggleEdit('troll')">Edit</button>
+        </div>
+      </div>
+      <div id="trollList" class="gift-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_ACTIONS = [
+      { giftName: 'Ice Cream Cone', coins: 1,    actionLabel: '0.45m Small Scoop',  side: 'help',  command: 'dig_blast_1',    macroKey: '' },
+      { giftName: 'Finger Heart',   coins: 5,    actionLabel: '0.85m Shovel Burst', side: 'help',  command: 'dig_blast_5',    macroKey: '' },
+      { giftName: 'Heart Gaze',     coins: 10,   actionLabel: '1.25m Power Drill',  side: 'help',  command: 'dig_blast_10',   macroKey: '' },
+      { giftName: 'Perfume',        coins: 20,   actionLabel: '12s Troll Shield',   side: 'help',  command: 'dig_shield_12',  macroKey: 'SHIELD:12' },
+      { giftName: 'Cap',            coins: 99,   actionLabel: '2.5m Dynamite',      side: 'help',  command: 'dig_blast_99',   macroKey: '' },
+      { giftName: 'Boxing Gloves',  coins: 299,  actionLabel: '3.3m Crater + 15s',  side: 'help',  command: 'dig_blast_299',  macroKey: 'SHIELD:15' },
+      { giftName: 'Money Gun',      coins: 500,  actionLabel: '3.8m Blast + 30s',   side: 'help',  command: 'dig_shield_60',  macroKey: 'SHIELD:30' },
+      { giftName: 'Fireworks',      coins: 1000, actionLabel: '4.4m MEGA + 45s',    side: 'help',  command: 'dig_blast_1000', macroKey: 'SHIELD:45' },
+      { giftName: 'Rose',           coins: 1,    actionLabel: '+0.45m Dirt Clump',  side: 'troll', command: 'dig_fill_1',     macroKey: '' },
+      { giftName: 'Overreact',      coins: 5,    actionLabel: '+0.85m Dirt Pile',   side: 'troll', command: 'dig_fill_5',     macroKey: '' },
+      { giftName: 'Rosa',           coins: 10,   actionLabel: '+1.25m Rock Fill',   side: 'troll', command: 'dig_fill_10',    macroKey: '' },
+      { giftName: 'Doughnut',       coins: 30,   actionLabel: '+1.85m Mudslide',    side: 'troll', command: 'dig_fill_30',    macroKey: '' },
+      { giftName: 'Hand Hearts',    coins: 100,  actionLabel: '+2.5m Cave-In',      side: 'troll', command: 'dig_fill_100',   macroKey: '' },
+      { giftName: 'Corgi',          coins: 299,  actionLabel: '+3.3m Avalanche',    side: 'troll', command: 'dig_fill_299',   macroKey: '' },
+      { giftName: 'Swan',           coins: 500,  actionLabel: '+3.8m Landslide',    side: 'troll', command: 'dig_fill_500',   macroKey: '' },
+      { giftName: 'Galaxy',         coins: 1000, actionLabel: 'Shaft Refill + Top', side: 'troll', command: 'dig_fill_1000',  macroKey: '' }
+    ];
+
+    let actions = DEFAULT_ACTIONS;
+    let shieldUntil = 0;
+    let lastServerShieldTs = 0;
+    let alertTimer = null;
+    const editState = { help: false, troll: false };
+
+    const sideParam = new URLSearchParams(location.search).get('side');
+    if (sideParam === 'help')  { document.getElementById('trollPanel').style.display = 'none'; document.getElementById('goalPanel').style.display = 'none'; }
+    if (sideParam === 'troll') { document.getElementById('helpPanel').style.display = 'none';  document.getElementById('goalPanel').style.display = 'none'; }
+    if (sideParam === 'goal')  { document.getElementById('helpPanel').style.display = 'none';  document.getElementById('trollPanel').style.display = 'none'; }
+
+    let liveDepth = 0;
+    let liveGoal = Number(localStorage.getItem('dig_live_goal') || 100);
+    let winCount = Number(localStorage.getItem('dig_win_count') || 0);
+    let winTarget = Number(localStorage.getItem('dig_win_target') || 5);
+    let resetDeadline = 0;
+    let lastCountdownSec = 0;
+    let roundLocked = false;
+    let waitForSurface = false;
+    let roundStartMs = Date.now();
+    let bestRoundSec = Number(localStorage.getItem('dig_best_sec') || 0);
+    const helpScores = {};
+    const trollScores = {};
+
+    function fmtClock(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+    }
+
+    function updateMvp(user, coins, isHelp) {
+      const clean = '@' + String(user || 'viewer').replace(/^@/, '');
+      const map = isHelp ? helpScores : trollScores;
+      map[clean] = (map[clean] || 0) + Math.max(1, Number(coins) || 1);
+      const topOf = (obj) => {
+        let bestK = '—', bestV = 0;
+        for (const [k, v] of Object.entries(obj)) {
+          if (v > bestV) { bestV = v; bestK = k; }
+        }
+        return bestV > 0 ? `${bestK} (${bestV}c)` : '—';
+      };
+      document.getElementById('mvpHelp').textContent = topOf(helpScores);
+      document.getElementById('mvpTroll').textContent = topOf(trollScores);
+      document.getElementById('mvpRow').classList.add('show');
+    }
+
+    // Zero-dependency Web Audio Broadcast SFX Engine (Explosion, Siren, Rumble, Shield)
+    let _sfxCtx = null;
+    function getSfxCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!_sfxCtx) _sfxCtx = new AC();
+      if (_sfxCtx.state === 'suspended') _sfxCtx.resume().catch(() => {});
+      return _sfxCtx;
+    }
+
+    function playExplosion(intensity = 1.0) {
+      try {
+        const ctx = getSfxCtx(); if (!ctx) return;
+        const now = ctx.currentTime;
+        const dur = 0.75 * intensity;
+
+        // Filtered white-noise blast
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufSize, 1.8);
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(950 * intensity, now);
+        filter.frequency.exponentialRampToValueAtTime(90, now + dur);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(Math.min(0.95, 0.75 * intensity), now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        noise.connect(filter); filter.connect(nGain); nGain.connect(ctx.destination);
+        noise.start(now);
+
+        // Sub-bass boom drop
+        const osc = ctx.createOscillator();
+        const oGain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + Math.min(0.6, dur));
+        oGain.gain.setValueAtTime(Math.min(0.95, 0.85 * intensity), now);
+        oGain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.65, dur));
+        osc.connect(oGain); oGain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + dur);
+      } catch (_) {}
+    }
+
+    function playSiren(cycles = 2) {
+      try {
+        const ctx = getSfxCtx(); if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1800, now);
+
+        const step = 0.24;
+        for (let i = 0; i < cycles; i++) {
+          const t = now + i * step * 2;
+          osc.frequency.setValueAtTime(580, t);
+          osc.frequency.linearRampToValueAtTime(960, t + step);
+          osc.frequency.linearRampToValueAtTime(580, t + step * 2);
+        }
+        const total = cycles * step * 2;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.42, now + 0.04);
+        gain.gain.setValueAtTime(0.42, now + total - 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + total);
+        osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + total + 0.02);
+      } catch (_) {}
+    }
+
+    function playDirtThud() {
+      try {
+        const ctx = getSfxCtx(); if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(125, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+        gain.gain.setValueAtTime(0.6, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.21);
+      } catch (_) {}
+    }
+
+    function playShieldUp() {
+      try {
+        const ctx = getSfxCtx(); if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.28);
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.34);
+      } catch (_) {}
+    }
+
+    function playGiftSfx(match, blocked) {
+      if (blocked) { playShieldUp(); return; }
+      if (match && match.customSoundUrl) {
+        try {
+          const a = new Audio(match.customSoundUrl);
+          a.volume = 0.85;
+          a.play().catch(() => {});
+          return;
+        } catch (_) {}
+      }
+      const coins = Number(match.coins) || 1;
+      const isHelp = match.side === 'help' || /^SHIELD:/i.test(match.macroKey || '');
+      if (isHelp) {
+        if (/^SHIELD:/i.test(match.macroKey || '') && coins < 100) {
+          playShieldUp();
+        } else if (coins >= 500) {
+          playExplosion(1.35);
+          if (window.TikPulse && TikPulse.playSound) setTimeout(() => TikPulse.playSound('hype', 0.85), 180);
+        } else if (coins >= 99) {
+          playExplosion(1.05);
+        } else {
+          if (window.TikPulse && TikPulse.playSound) TikPulse.playSound('coin', 0.65);
+        }
+      } else {
+        if (coins >= 299) {
+          playSiren(3);
+          playExplosion(1.2);
+        } else if (coins >= 30) {
+          playSiren(2);
+          playDirtThud();
+        } else {
+          playDirtThud();
+        }
+      }
+    }
+
+    function sendDigCmd(command) {
+      return fetch('/api/digging/cmd', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command })
+      }).catch(() => {});
+    }
+
+    function renderGoal() {
+      const g = Math.max(1, liveGoal);
+      const pct = Math.min(100, Math.round((liveDepth / g) * 100));
+      const left = Math.max(0, g - liveDepth);
+      document.getElementById('depthNow').textContent = liveDepth + 'm';
+      document.getElementById('goalTarget').textContent = g;
+      document.getElementById('winNow').textContent = winCount;
+      document.getElementById('winTarget').textContent = winTarget;
+      document.getElementById('goalBarFill').style.width = pct + '%';
+      document.getElementById('goalPct').textContent = pct + '%';
+
+      const footer = document.getElementById('goalFooter');
+      const statusTxt = document.getElementById('goalStatusText');
+      if (resetDeadline > 0) {
+        const rem = Math.max(1, Math.ceil((resetDeadline - Date.now()) / 1000));
+        footer.className = 'goal-footer countdown';
+        statusTxt.textContent = `WIN ${winCount} / ${winTarget} • Resetting in ${rem}s...`;
+      } else if (winCount >= winTarget) {
+        footer.className = 'goal-footer complete';
+        statusTxt.textContent = `SERIES COMPLETE • ${winCount} / ${winTarget} WINS`;
+      } else if (waitForSurface) {
+        footer.className = 'goal-footer';
+        statusTxt.textContent = `NEW ROUND • Dig to ${g}m for Win ${winCount + 1}`;
+      } else {
+        footer.className = 'goal-footer';
+        statusTxt.textContent = `${left}m remaining • 5s auto-reset`;
+      }
+    }
+
+    function toggleGoalEdit() {
+      const box = document.getElementById('goalEditBox');
+      const btn = document.getElementById('goalEditBtn');
+      const showing = box.style.display === 'flex';
+      box.style.display = showing ? 'none' : 'flex';
+      btn.textContent = showing ? 'Edit' : 'Done';
+      if (!showing) {
+        document.getElementById('goalInput').value = liveGoal;
+        document.getElementById('winTargetInput').value = winTarget;
+      }
+    }
+
+    function saveGoalEdit() {
+      const v = Math.max(5, Math.min(5000, Number(document.getElementById('goalInput').value) || 100));
+      liveGoal = v;
+      roundLocked = false;
+      waitForSurface = false;
+      resetDeadline = 0;
+      try { localStorage.setItem('dig_live_goal', String(v)); } catch (_) {}
+      sendDigCmd('dig_goal_' + v);
+      renderGoal();
+    }
+
+    function saveWinTarget() {
+      const wv = Math.max(1, Math.min(99, Number(document.getElementById('winTargetInput').value) || 5));
+      winTarget = wv;
+      try { localStorage.setItem('dig_win_target', String(wv)); } catch (_) {}
+      renderGoal();
+    }
+
+    function resetWins() {
+      winCount = 0;
+      roundLocked = false;
+      waitForSurface = false;
+      resetDeadline = 0;
+      try { localStorage.setItem('dig_win_count', '0'); } catch (_) {}
+      renderGoal();
+    }
+
+    function calibrateZero() {
+      roundLocked = false;
+      waitForSurface = false;
+      resetDeadline = 0;
+      liveDepth = 0;
+      sendDigCmd('dig_reset_z');
+      renderGoal();
+    }
+
+    setInterval(() => {
+      const elapsedSec = (Date.now() - roundStartMs) / 1000;
+      const pbTxt = bestRoundSec > 0 ? ` · PB ${fmtClock(bestRoundSec)}` : '';
+      document.getElementById('roundTimer').textContent = fmtClock(elapsedSec) + pbTxt;
+
+      if (resetDeadline > 0) {
+        const rem = Math.ceil((resetDeadline - Date.now()) / 1000);
+        if (rem > 0 && rem !== lastCountdownSec) {
+          lastCountdownSec = rem;
+          if (window.TikPulse && TikPulse.playSound) TikPulse.playSound('tick', 0.7);
+        }
+        if (Date.now() >= resetDeadline) {
+          resetDeadline = 0;
+          lastCountdownSec = 0;
+          waitForSurface = true;
+          liveDepth = 0;
+          roundStartMs = Date.now();
+          sendDigCmd('dig_round_reset');
+        }
+        renderGoal();
+      }
+    }, 250);
+
+    setInterval(async () => {
+      try {
+        const res = await fetch('/api/digging/depth');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!d || !d.ok || !Number.isFinite(d.depth)) return;
+        liveDepth = d.depth;
+
+        if (waitForSurface) {
+          if (liveDepth < Math.max(3, Math.floor(liveGoal * 0.5))) {
+            waitForSurface = false;
+            roundLocked = false;
+          }
+          renderGoal();
+          return;
+        }
+
+        if (liveDepth >= liveGoal && !roundLocked && resetDeadline === 0) {
+          roundLocked = true;
+          const runSec = Math.max(1, Math.floor((Date.now() - roundStartMs) / 1000));
+          if (bestRoundSec === 0 || runSec < bestRoundSec) {
+            bestRoundSec = runSec;
+            try { localStorage.setItem('dig_best_sec', String(bestRoundSec)); } catch (_) {}
+          }
+          winCount = Math.min(winTarget, winCount + 1);
+          try { localStorage.setItem('dig_win_count', String(winCount)); } catch (_) {}
+          if (window.TikPulse && TikPulse.playSound) TikPulse.playSound('win', 0.85);
+          if (winCount < winTarget) {
+            resetDeadline = Date.now() + 5000;
+          }
+        }
+        renderGoal();
+      } catch (_) {}
+    }, 500);
+
+    try {
+      const ht = localStorage.getItem('dig_title_help');
+      const tt = localStorage.getItem('dig_title_troll');
+      if (ht) document.getElementById('helpTitleText').textContent = ht;
+      if (tt) document.getElementById('trollTitleText').textContent = tt;
+      if (localStorage.getItem('dig_col1_helpPanel') === '1') document.getElementById('helpPanel').classList.add('col1');
+      if (localStorage.getItem('dig_col1_trollPanel') === '1') document.getElementById('trollPanel').classList.add('col1');
+    } catch (_) {}
+
+    function toggleCols(panelId) {
+      const el = document.getElementById(panelId);
+      const isCol1 = el.classList.toggle('col1');
+      try { localStorage.setItem('dig_col1_' + panelId, isCol1 ? '1' : '0'); } catch (_) {}
+    }
+
+    function initDrag(el) {
+      const key = 'dig_sep_v3_' + el.dataset.key;
+      try {
+        const s = JSON.parse(localStorage.getItem(key) || 'null');
+        if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+          el.style.left = s.x + 'px'; el.style.top = s.y + 'px';
+          el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
+        }
+      } catch (_) {}
+      let drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('.g-row')) return;
+        drag = true; el.classList.add('dragging');
+        const r = el.getBoundingClientRect();
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+        el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
+        sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        el.style.left = Math.max(4, Math.min(window.innerWidth - el.offsetWidth - 4, ox + e.clientX - sx)) + 'px';
+        el.style.top = Math.max(4, Math.min(window.innerHeight - el.offsetHeight - 4, oy + e.clientY - sy)) + 'px';
+      });
+      el.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag = false; el.classList.remove('dragging');
+        const r = el.getBoundingClientRect();
+        try { localStorage.setItem(key, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (_) {}
+      });
+    }
+    initDrag(document.getElementById('goalPanel'));
+    initDrag(document.getElementById('helpPanel'));
+    initDrag(document.getElementById('trollPanel'));
+
+    async function toggleEdit(side) {
+      const panel = document.getElementById(side + 'Panel');
+      const btn = document.getElementById(side + 'EditBtn');
+      const titleEl = document.getElementById(side + 'TitleText');
+
+      if (!editState[side]) {
+        editState[side] = true;
+        panel.classList.add('editing');
+        btn.textContent = 'Save';
+        btn.classList.add('save');
+        const curTitle = titleEl.textContent;
+        titleEl.innerHTML = `<input class="title-inp" id="${side}TitleInp" value="${TikPulse.escapeHtml(curTitle)}" />`;
+        renderSide(side);
+      } else {
+        const tInp = document.getElementById(side + 'TitleInp');
+        const newTitle = (tInp && tInp.value.trim()) || (side === 'help' ? 'HELP ME DIG' : 'TROLL ME');
+        titleEl.textContent = newTitle;
+        try { localStorage.setItem('dig_title_' + side, newTitle); } catch (_) {}
+
+        const rows = document.querySelectorAll(`#${side}List .edit-row`);
+        rows.forEach((row) => {
+          const idx = Number(row.dataset.idx);
+          const inps = row.querySelectorAll('input');
+          if (actions[idx] && inps.length === 3) {
+            actions[idx].giftName = inps[0].value.trim() || actions[idx].giftName;
+            actions[idx].coins = Math.max(1, Number(inps[1].value) || actions[idx].coins || 1);
+            actions[idx].actionLabel = inps[2].value.trim() || actions[idx].actionLabel;
+          }
+        });
+
+        editState[side] = false;
+        panel.classList.remove('editing');
+        btn.textContent = 'Edit';
+        btn.classList.remove('save');
+        renderSide(side);
+
+        try {
+          await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ giftActions: actions })
+          });
+        } catch (_) {}
+      }
+    }
+
+    function renderSide(side) {
+      const listEl = document.getElementById(side + 'List');
+      const items = actions
+        .map((a, idx) => ({ a, idx }))
+        .filter(({ a }) => {
+          const isHelp = a.side === 'help' || /^SHIELD:/i.test(a.macroKey || '');
+          return side === 'help' ? isHelp : !isHelp;
+        });
+
+      if (editState[side]) {
+        listEl.innerHTML = items.map(({ a, idx }) => `
+          <div class="edit-row" data-idx="${idx}">
+            <input class="edit-inp" value="${TikPulse.escapeHtml(a.giftName)}" placeholder="Gift" />
+            <input class="edit-inp" type="number" value="${Number(a.coins) || 1}" placeholder="Coins" />
+            <input class="edit-inp" value="${TikPulse.escapeHtml(a.actionLabel)}" placeholder="Action" />
+          </div>
+        `).join('');
+        return;
+      }
+
+      listEl.innerHTML = items.map(({ a }) => {
+        const ico = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(a.giftName) : '';
+        const cleanAct = String(a.actionLabel || '').replace(/[^\x20-\x7E]/g, '').trim() || a.actionLabel;
+        const coinsTxt = a.coins ? `<span class="g-coins">${Number(a.coins).toLocaleString()}c</span>` : '';
+        return `
+          <div class="g-row" data-gname="${TikPulse.escapeHtml(String(a.giftName || '').toLowerCase())}" onclick="testRow('${TikPulse.escapeHtml(a.giftName)}', ${Number(a.coins) || 1})">
+            <div class="g-ico">${ico}</div>
+            <div class="g-info">
+              <div class="g-top">
+                <span class="g-name">${TikPulse.escapeHtml(a.giftName)}</span>
+                ${coinsTxt}
+              </div>
+              <div class="g-act">${TikPulse.escapeHtml(cleanAct)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMenu() {
+      renderSide('help');
+      renderSide('troll');
+    }
+
+    function testRow(giftName, coins = 1) {
+      fetch('/api/simulate/gift', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ giftName, diamondCount: Number(coins) || 1, repeatCount: 1 })
+      }).catch(() => {});
+    }
+
+    function showAlert(user, giftName, label, mode) {
+      const el = document.getElementById('chaosAlert');
+      el.className = 'show ' + (mode || '');
+      document.getElementById('caIco').innerHTML = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(giftName) : '';
+      document.getElementById('caUser').textContent = `@${String(user || 'viewer').replace(/^@/, '')} · ${giftName}`;
+      document.getElementById('caAct').textContent = label;
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function flashRow(giftName) {
+      const el = document.querySelector(`.g-row[data-gname="${CSS.escape(String(giftName || '').toLowerCase())}"]`);
+      if (el) {
+        el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+        setTimeout(() => el.classList.remove('hit'), 550);
+      }
+    }
+
+    setInterval(() => {
+      const rem = Math.max(0, (shieldUntil - Date.now()) / 1000);
+      const banner = document.getElementById('shieldBanner');
+      if (rem > 0) {
+        banner.classList.add('active');
+        document.getElementById('shieldSec').textContent = rem.toFixed(1) + 's';
+      } else {
+        banner.classList.remove('active');
+      }
+    }, 100);
+
+    if (window.TikPulse && TikPulse.connect) {
+      const syncActions = (s) => {
+        if (editState.help || editState.troll) return;
+        const ga = s && s.config && s.config.giftActions;
+        if (Array.isArray(ga) && ga.some(a => String(a.command || '').startsWith('dig_'))) {
+          actions = ga;
+          renderMenu();
+        }
+      };
+      TikPulse.connect({
+        init: syncActions,
+        state: syncActions,
+        climbingShield(d) {
+          lastServerShieldTs = Date.now();
+          shieldUntil = (d && d.until) || (Date.now() + 5000);
+        },
+        climbingBlocked() {
+          showAlert('SHIELD', 'Shield', 'TROLL BLOCKED!', 'blocked');
+        },
+        gift(d) {
+          if (!d) return;
+          const gName = String(d.giftName || d.name || '').trim();
+          const match = actions.find(a => String(a.giftName || '').trim().toLowerCase() === gName.toLowerCase());
+          if (!match) return;
+          flashRow(match.giftName);
+          const isHelp = match.side === 'help' || /^SHIELD:/i.test(match.macroKey || '');
+          const giftCoins = Number(d.diamondCount || d.coins || match.coins || 1) * Math.max(1, Number(d.repeatCount || 1));
+          const senderName = d.nickname || d.uniqueId || d.username || 'viewer';
+          if (isHelp) {
+            const secM = String(match.macroKey || '').match(/SHIELD:(\d+)/i);
+            if (secM && Date.now() - lastServerShieldTs > 800) {
+              shieldUntil = Math.max(Date.now(), shieldUntil) + Number(secM[1]) * 1000;
+            }
+            updateMvp(senderName, giftCoins, true);
+            playGiftSfx(match, false);
+            showAlert(senderName, gName, match.actionLabel, 'help');
+          } else if (Date.now() < shieldUntil) {
+            playGiftSfx(match, true);
+            showAlert(senderName, gName, 'BLOCKED BY SHIELD!', 'blocked');
+          } else {
+            updateMvp(senderName, giftCoins, false);
+            playGiftSfx(match, false);
+            showAlert(senderName, gName, match.actionLabel, '');
+          }
+        }
+      });
+    }
+
+    renderGoal();
+    renderMenu();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080, height=1920, initial-scale=1.0">
+<title>Fast Food Simulator - Neo-Bistro Pro HUD</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap');
+  :root {
+    --bg-surface: rgba(20, 22, 29, 0.85);
+    --bg-card: rgba(28, 31, 41, 0.90);
+    --border-satin: rgba(255, 255, 255, 0.12);
+    --text-primary: #F8FAFC;
+    --text-muted: #94A3B8;
+    --mint: #4ADE80;
+    --mint-bg: rgba(74, 222, 128, 0.15);
+    --mint-border: rgba(74, 222, 128, 0.38);
+    --coral: #FB7185;
+    --coral-bg: rgba(251, 113, 133, 0.15);
+    --coral-border: rgba(251, 113, 133, 0.38);
+    --gold: #FBBF24;
+    --gold-bg: rgba(251, 191, 36, 0.18);
+    --gold-border: rgba(251, 191, 36, 0.48);
+    --sky: #38BDF8;
+    --sky-bg: rgba(56, 189, 248, 0.15);
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    width: 1080px;
+    height: 1920px;
+    background: transparent;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text-primary);
+    overflow: hidden;
+    position: relative;
+  }
+  /* ==================== TOP SAFE ZONE (Y: 165px - 520px) ==================== */
+  .top-hud {
+    position: absolute;
+    top: 168px;
+    left: 36px;
+    right: 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .status-strip {
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    gap: 11px;
+  }
+  .timer-card {
+    background: var(--bg-surface);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border-satin);
+    border-radius: 18px;
+    padding: 11px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  .timer-card.urgent {
+    border-color: var(--coral);
+    box-shadow: 0 0 22px rgba(251, 113, 133, 0.35);
+  }
+  .timer-meta {
+    display: flex;
+    flex-direction: column;
+  }
+  .timer-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 1.1px;
+    color: var(--text-muted);
+  }
+  .timer-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--gold);
+  }
+  .timer-clock {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: 0.5px;
+  }
+  .timer-delta {
+    position: absolute;
+    top: -12px;
+    left: 215px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 8px;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: all 0.3s ease;
+    pointer-events: none;
+  }
+  .timer-delta.show-plus {
+    opacity: 1;
+    transform: translateY(0);
+    background: var(--mint-bg);
+    color: var(--mint);
+    border: 1px solid var(--mint-border);
+  }
+  .timer-delta.show-minus {
+    opacity: 1;
+    transform: translateY(0);
+    background: var(--coral-bg);
+    color: var(--coral);
+    border: 1px solid var(--coral-border);
+  }
+  .shield-card {
+    background: var(--bg-surface);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border-satin);
+    border-radius: 18px;
+    padding: 11px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    transition: all 0.35s ease;
+  }
+  .shield-card.shield-active {
+    background: linear-gradient(90deg, rgba(251, 191, 36, 0.22), rgba(20, 22, 29, 0.92));
+    border-color: var(--gold);
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.45);
+  }
+  .shield-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+  .shield-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--sky);
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+  }
+  .shield-card.shield-active .shield-title {
+    color: var(--gold);
+  }
+  .shield-count {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  .shield-card.shield-active .shield-count {
+    color: #FEF08A;
+  }
+  .shield-bar-bg {
+    width: 100%;
+    height: 10px;
+    background: rgba(15, 17, 23, 0.92);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .shield-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0EA5E9, var(--sky));
+    transition: width 0.35s ease;
+  }
+  .shield-card.shield-active .shield-bar-fill {
+    background: linear-gradient(90deg, #F59E0B, #FEF08A);
+  }
+  .tug-panel {
+    background: var(--bg-surface);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border-satin);
+    border-radius: 20px;
+    padding: 13px 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  .tug-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 15px;
+    font-weight: 800;
+  }
+  .tug-label-help {
+    color: var(--mint);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tug-label-title {
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    font-weight: 800;
+  }
+  .tug-label-troll {
+    color: var(--coral);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tug-track {
+    width: 100%;
+    height: 14px;
+    background: rgba(15, 17, 23, 0.9);
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    position: relative;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .tug-fill-help {
+    height: 100%;
+    width: 50%;
+    background: linear-gradient(90deg, #22C55E, var(--mint));
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tug-fill-troll {
+    height: 100%;
+    flex: 1;
+    background: linear-gradient(90deg, var(--coral), #F43F5E);
+  }
+  .tug-divider {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    left: 50%;
+    width: 3px;
+    background: #FFFFFF;
+    transform: translateX(-50%);
+    transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
+  }
+  .supporter-bar {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 10px;
+  }
+  .stat-pill {
+    background: var(--bg-surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-satin);
+    border-radius: 15px;
+    padding: 9px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stat-pill.help-pill { border-left: 3px solid var(--mint); }
+  .stat-pill.troll-pill { border-right: 3px solid var(--coral); text-align: right; }
+  .stat-pill.latest-pill { border-bottom: 2px solid var(--gold); text-align: center; }
+  .stat-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: var(--text-muted);
+  }
+  .stat-val {
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast-container {
+    margin-top: 2px;
+    min-height: 76px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .toast-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(18, 20, 28, 0.95);
+    backdrop-filter: blur(16px);
+    border-radius: 18px;
+    padding: 12px 22px;
+    border: 1.5px solid var(--border-satin);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    transform: translateY(-16px) scale(0.95);
+    transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+  }
+  .toast-card.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .toast-card.type-help { border-color: var(--mint); box-shadow: 0 12px 32px rgba(74, 222, 128, 0.25); }
+  .toast-card.type-troll { border-color: var(--coral); box-shadow: 0 12px 32px rgba(251, 113, 133, 0.25); }
+  .toast-card.type-mega { border-color: var(--gold); box-shadow: 0 12px 36px rgba(251, 191, 36, 0.38); }
+  .toast-card.type-shield { border-color: var(--sky); box-shadow: 0 12px 32px rgba(56, 189, 248, 0.3); }
+  .toast-badge {
+    padding: 5px 11px;
+    border-radius: 9px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .type-help .toast-badge { background: var(--mint-bg); color: var(--mint); }
+  .type-troll .toast-badge { background: var(--coral-bg); color: var(--coral); }
+  .type-mega .toast-badge { background: var(--gold-bg); color: var(--gold); }
+  .type-shield .toast-badge { background: var(--sky-bg); color: var(--sky); }
+  .toast-text {
+    display: flex;
+    flex-direction: column;
+  }
+  .toast-user {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  .toast-action {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  /* ==================== BOTTOM SAFE ZONE (Y: 1120px - 1665px) ==================== */
+  .menu-dock {
+    position: absolute;
+    bottom: 252px;
+    left: 36px;
+    right: 36px;
+    background: var(--bg-surface);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-satin);
+    border-radius: 26px;
+    padding: 16px 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  .menu-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 8px 11px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 11px;
+  }
+  .col-title-help {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--mint);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .col-title-center {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 4px 12px;
+    border-radius: 999px;
+    letter-spacing: 1px;
+  }
+  .col-title-troll {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--coral);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .tier-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .tier-row {
+    display: grid;
+    grid-template-columns: 1fr 92px 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  .action-card {
+    background: var(--bg-card);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 13px;
+    padding: 8px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+                background 0.25s ease,
+                border-color 0.25s ease,
+                box-shadow 0.25s ease,
+                opacity 0.25s ease;
+  }
+  .action-card.help-side { border-left: 3px solid var(--mint-border); }
+  .action-card.troll-side {
+    border-right: 3px solid var(--coral-border);
+    flex-direction: row-reverse;
+    text-align: right;
+  }
+  body.shield-on .action-card.troll-side {
+    opacity: 0.42;
+    filter: grayscale(0.6);
+  }
+  .card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .gift-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  .effect-desc {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .card-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .help-side .card-icon { background: var(--mint-bg); color: var(--mint); }
+  .troll-side .card-icon { background: var(--coral-bg); color: var(--coral); }
+  .tier-row.mega-row .action-card.help-side {
+    border-color: var(--gold-border);
+    background: linear-gradient(90deg, rgba(251, 191, 36, 0.12), var(--bg-card));
+  }
+  .tier-row.mega-row .action-card.troll-side {
+    border-color: var(--gold-border);
+    background: linear-gradient(270deg, rgba(251, 191, 36, 0.12), var(--bg-card));
+  }
+  .action-card.help-side.triggered {
+    transform: scale(1.03);
+    background: rgba(74, 222, 128, 0.24);
+    border-color: var(--mint);
+    box-shadow: 0 0 24px rgba(74, 222, 128, 0.45);
+  }
+  .action-card.troll-side.triggered {
+    transform: scale(1.03);
+    background: rgba(251, 113, 133, 0.24);
+    border-color: var(--coral);
+    box-shadow: 0 0 24px rgba(251, 113, 133, 0.45);
+  }
+  .mega-row .action-card.triggered {
+    border-color: var(--gold);
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.6);
+  }
+  .coin-pill {
+    height: 36px;
+    background: rgba(15, 17, 23, 0.92);
+    border: 1px solid rgba(251, 191, 36, 0.28);
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--gold);
+  }
+  .mega-row .coin-pill {
+    background: var(--gold-bg);
+    border-color: var(--gold);
+    color: #FEF08A;
+  }
+  .menu-footer {
+    margin-top: 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .combo-tag {
+    color: var(--mint);
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <!-- TOP SAFE ZONE -->
+  <div class="top-hud">
+    <div class="timer-delta" id="timer-delta">+10s</div>
+    <div class="status-strip">
+      <div class="timer-card" id="timer-card">
+        <div class="timer-meta">
+          <span class="timer-label">Shift Overtime</span>
+          <span class="timer-sub">Help +10s | Troll -10s</span>
+        </div>
+        <div class="timer-clock" id="shift-clock">15:00</div>
+      </div>
+      <div class="shield-card" id="shield-card">
+        <div class="shield-top">
+          <div class="shield-title" id="shield-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Health Inspector Shield</span>
+          </div>
+          <span class="shield-count" id="shield-count">0 / 2,500 Likes</span>
+        </div>
+        <div class="shield-bar-bg">
+          <div class="shield-bar-fill" id="shield-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+    <div class="tug-panel">
+      <div class="tug-header">
+        <div class="tug-label-help">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>HELPERS <span id="help-coins">0</span></span>
+        </div>
+        <div class="tug-label-title">SHIFT CONTROL</div>
+        <div class="tug-label-troll">
+          <span><span id="troll-coins">0</span> TROLLS</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </div>
+      </div>
+      <div class="tug-track">
+        <div class="tug-fill-help" id="tug-fill"></div>
+        <div class="tug-fill-troll"></div>
+        <div class="tug-divider" id="tug-divider"></div>
+      </div>
+    </div>
+    <div class="supporter-bar">
+      <div class="stat-pill help-pill">
+        <span class="stat-tag">Top Chef Helper</span>
+        <span class="stat-val" id="top-helper" style="color: var(--mint);">Waiting for gift...</span>
+      </div>
+      <div class="stat-pill latest-pill">
+        <span class="stat-tag">Latest Kitchen Order</span>
+        <span class="stat-val" id="latest-event">Ready for Rush!</span>
+      </div>
+      <div class="stat-pill troll-pill">
+        <span class="stat-tag">Top Kitchen Troll</span>
+        <span class="stat-val" id="top-troll" style="color: var(--coral);">Waiting for gift...</span>
+      </div>
+    </div>
+    <div class="toast-container">
+      <div class="toast-card" id="toast-card">
+        <div class="toast-badge" id="toast-badge">+1 COIN</div>
+        <div class="toast-text">
+          <div class="toast-user" id="toast-user">ViewerName</div>
+          <div class="toast-action" id="toast-action">Sent Rose → Espresso Shot (3s Sprint)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SAFE ZONE: 1-1000 COIN DUAL-CHOICE MATRIX -->
+  <div class="menu-dock">
+    <div class="menu-header">
+      <div class="col-title-help">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Chef Helpers</span>
+      </div>
+      <div class="col-title-center">ORDER MENU</div>
+      <div class="col-title-troll">
+        <span>Kitchen Trolls</span>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+      </div>
+    </div>
+    <div class="tier-list">
+      <!-- 1 COIN -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-1">
+          <div class="card-info">
+            <span class="gift-name">Rose</span>
+            <span class="effect-desc">Espresso Shot (3s Sprint)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>1</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-1">
+          <div class="card-info">
+            <span class="gift-name">GG</span>
+            <span class="effect-desc">Butterfingers (180° Spin)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 5 COINS -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-5">
+          <div class="card-info">
+            <span class="gift-name">Heart Me</span>
+            <span class="effect-desc">Busboy Sweep (Trash Clear)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>5</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-5">
+          <div class="card-info">
+            <span class="gift-name">Finger Heart</span>
+            <span class="effect-desc">Slip on Grease (2s Spin)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 10 COINS -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-10">
+          <div class="card-info">
+            <span class="gift-name">Rosa</span>
+            <span class="effect-desc">VIP Tip (+$500 Cash)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>10</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-10">
+          <div class="card-info">
+            <span class="gift-name">Friendship Necklace</span>
+            <span class="effect-desc">Lights Out (10s) + Alarm</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 20 COINS -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-20">
+          <div class="card-info">
+            <span class="gift-name">Perfume</span>
+            <span class="effect-desc">Chill Customers (6s Freeze)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M4.93 19.07L19.07 4.93"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>20</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-20">
+          <div class="card-info">
+            <span class="gift-name">Doughnut</span>
+            <span class="effect-desc">Time Warp (4s 2x Speed)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 100 COINS -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-100">
+          <div class="card-info">
+            <span class="gift-name">Confetti</span>
+            <span class="effect-desc">Spawn AI Worker + Boost</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>100</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-100">
+          <div class="card-info">
+            <span class="gift-name">Hat & Mustache</span>
+            <span class="effect-desc">Moon Gravity (6s Float)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 200 COINS -->
+      <div class="tier-row">
+        <div class="action-card help-side" id="card-help-200">
+          <div class="card-info">
+            <span class="gift-name">Gold Medal</span>
+            <span class="effect-desc">Freeze the Clock (15s)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>200</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-200">
+          <div class="card-info">
+            <span class="gift-name">Pinwheel</span>
+            <span class="effect-desc">Sticky Slow (8s) + Roast</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+        </div>
+      </div>
+      <!-- 1000 COINS -->
+      <div class="tier-row mega-row">
+        <div class="action-card help-side" id="card-help-1000">
+          <div class="card-info">
+            <span class="gift-name">Fireworks</span>
+            <span class="effect-desc">Golden Shift (30s God Chef)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+          </div>
+        </div>
+        <div class="coin-pill">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
+          <span>1,000</span>
+        </div>
+        <div class="action-card troll-side" id="card-troll-1000">
+          <div class="card-info">
+            <span class="gift-name">Galaxy</span>
+            <span class="effect-desc">Kitchen Apocalypse (10s)</span>
+          </div>
+          <div class="card-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="menu-footer">
+      <span class="combo-tag">5x Rose = 10s Hyper Speed • 2.5k Likes = Shield</span>
+      <span>OMAY Live • localhost:3333</span>
+    </div>
+  </div>
+
+<script src="/overlay-common.js?v=42"></script>
+<script>
+  // ==================== STATE & CONFIGURATION ====================
+  let helpTotal = 0;
+  let trollTotal = 0;
+  let topHelper = { name: "None", coins: 0 };
+  let topTroll = { name: "None", coins: 0 };
+  let shiftSeconds = 900; // 15:00
+  let deltaTimeout = null;
+  const LIKE_GOAL = 2500;
+  let currentLikes = 0;
+  let shieldActive = false;
+  let shieldRemaining = 0;
+  let shieldInterval = null;
+  let toastTimeout = null;
+  let soundEnabled = true;
+
+  const GIFT_CONFIG = {
+    // HELPERS (Ctrl + Alt + 1..7)
+    "Digit1": { side: "help", coins: 1,    gift: "Rose",         effect: "Espresso Shot (3s Sprint)",   cardId: "card-help-1" },
+    "Digit2": { side: "help", coins: 5,    gift: "Heart Me",     effect: "Busboy Sweep (Trash Clear)",  cardId: "card-help-5" },
+    "Digit3": { side: "help", coins: 10,   gift: "Rosa",         effect: "VIP Tip (+$500 Cash)",        cardId: "card-help-10" },
+    "Digit4": { side: "help", coins: 20,   gift: "Perfume",      effect: "Chill Customers (6s Freeze)", cardId: "card-help-20" },
+    "Digit5": { side: "help", coins: 100,  gift: "Confetti",     effect: "Spawn AI Worker + Boost",     cardId: "card-help-100" },
+    "Digit6": { side: "help", coins: 200,  gift: "Gold Medal",   effect: "Freeze the Clock (15s)",      cardId: "card-help-200" },
+    "Digit7": { side: "help", coins: 1000, gift: "Fireworks",    effect: "Golden Shift (30s God Chef)", cardId: "card-help-1000", mega: true },
+    // TROLLS (Ctrl + Alt + Q, W, E, R, T, Y, U)
+    "KeyQ":   { side: "troll", coins: 1,    gift: "GG",                  effect: "Butterfingers (180° Spin)",  cardId: "card-troll-1" },
+    "KeyW":   { side: "troll", coins: 5,    gift: "Finger Heart",        effect: "Slip on Grease (2s Spin)",   cardId: "card-troll-5" },
+    "KeyE":   { side: "troll", coins: 10,   gift: "Friendship Necklace", effect: "Lights Out (10s) + Alarm",   cardId: "card-troll-10" },
+    "KeyR":   { side: "troll", coins: 20,   gift: "Doughnut",            effect: "Time Warp (4s 2x Speed)",    cardId: "card-troll-20" },
+    "KeyT":   { side: "troll", coins: 100,  gift: "Hat & Mustache",      effect: "Moon Gravity (6s Float)",    cardId: "card-troll-100" },
+    "KeyY":   { side: "troll", coins: 200,  gift: "Pinwheel",            effect: "Sticky Slow (8s) + Roast",   cardId: "card-troll-200" },
+    "KeyU":   { side: "troll", coins: 1000, gift: "Galaxy",              effect: "Kitchen Apocalypse (10s)",   cardId: "card-troll-1000", mega: true }
+  };
+
+  // ==================== BUILT-IN WEB AUDIO SFX ENGINE ====================
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+  function playSfx(type) {
+    if (!soundEnabled || !AudioCtx) return;
+    try {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (type === "help") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.setValueAtTime(880.00, now + 0.09);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      } else if (type === "troll") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(85, now + 0.28);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+        osc.start(now);
+        osc.stop(now + 0.31);
+      } else if (type === "shield" || type === "mega") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.08);
+        osc.frequency.setValueAtTime(783.99, now + 0.16);
+        osc.frequency.setValueAtTime(1046.5, now + 0.24);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.start(now);
+        osc.stop(now + 0.56);
+      }
+    } catch (_) {}
+  }
+
+  // ==================== SHIFT OVERTIME CLOCK ====================
+  function renderClock() {
+    const mins = Math.floor(Math.max(0, shiftSeconds) / 60);
+    const secs = Math.max(0, shiftSeconds) % 60;
+    document.getElementById("shift-clock").textContent =
+      `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    const timerCard = document.getElementById("timer-card");
+    timerCard.classList.toggle("urgent", shiftSeconds <= 60);
+  }
+  function adjustShiftTime(deltaSec) {
+    shiftSeconds = Math.max(0, shiftSeconds + deltaSec);
+    renderClock();
+    const deltaEl = document.getElementById("timer-delta");
+    deltaEl.className = "timer-delta";
+    if (deltaSec > 0) {
+      deltaEl.textContent = `+${deltaSec}s`;
+      deltaEl.classList.add("show-plus");
+    } else {
+      deltaEl.textContent = `${deltaSec}s`;
+      deltaEl.classList.add("show-minus");
+    }
+    clearTimeout(deltaTimeout);
+    deltaTimeout = setTimeout(() => { deltaEl.className = "timer-delta"; }, 1500);
+  }
+  setInterval(() => {
+    if (shiftSeconds > 0) {
+      shiftSeconds--;
+      renderClock();
+    }
+  }, 1000);
+
+  // ==================== HEALTH INSPECTOR LIKE SHIELD ====================
+  function addLikes(amount = 250) {
+    if (shieldActive) return;
+    currentLikes += Math.max(1, Number(amount) || 1);
+    if (currentLikes >= LIKE_GOAL) {
+      currentLikes = 0;
+      activateInspectorShield(15);
+    }
+    updateShieldUI();
+  }
+  function activateInspectorShield(seconds = 15) {
+    shieldActive = true;
+    shieldRemaining = seconds;
+    document.body.classList.add("shield-on");
+    document.getElementById("shield-card").classList.add("shield-active");
+    playSfx("shield");
+    showToast("SHIELD ACTIVE", "2,500 Likes Goal Reached!", "Trolls Paused for 15 Seconds", "type-shield");
+    updateShieldUI();
+    clearInterval(shieldInterval);
+    shieldInterval = setInterval(() => {
+      shieldRemaining--;
+      if (shieldRemaining <= 0) {
+        deactivateInspectorShield();
+      } else {
+        updateShieldUI();
+      }
+    }, 1000);
+  }
+  function deactivateInspectorShield() {
+    shieldActive = false;
+    shieldRemaining = 0;
+    clearInterval(shieldInterval);
+    document.body.classList.remove("shield-on");
+    document.getElementById("shield-card").classList.remove("shield-active");
+    updateShieldUI();
+  }
+  function updateShieldUI() {
+    const titleEl = document.getElementById("shield-title").querySelector("span");
+    const countEl = document.getElementById("shield-count");
+    const fillEl = document.getElementById("shield-bar-fill");
+    if (shieldActive) {
+      titleEl.textContent = "SHIELD ACTIVE • TROLLS BLOCKED";
+      countEl.textContent = `${shieldRemaining}s Left`;
+      fillEl.style.width = `${(shieldRemaining / 15) * 100}%`;
+    } else {
+      titleEl.textContent = "Health Inspector Shield";
+      countEl.textContent = `${currentLikes.toLocaleString()} / ${LIKE_GOAL.toLocaleString()} Likes`;
+      fillEl.style.width = `${Math.min(100, (currentLikes / LIKE_GOAL) * 100)}%`;
+    }
+  }
+
+  // ==================== TOAST & GIFT TRIGGER ENGINE ====================
+  function showToast(badgeText, titleText, subtitleText, styleClass) {
+    const toast = document.getElementById("toast-card");
+    document.getElementById("toast-badge").textContent = badgeText;
+    document.getElementById("toast-user").textContent = titleText;
+    document.getElementById("toast-action").textContent = subtitleText;
+    toast.className = `toast-card ${styleClass} show`;
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { toast.classList.remove("show"); }, 3400);
+  }
+  function triggerGift(config, username = "TikTok Viewer", combo = 1) {
+    const totalCoins = config.coins * combo;
+    const displayName = combo > 1 ? `${username} (x${combo})` : username;
+
+    if (config.side === "troll" && shieldActive) {
+      showToast("BLOCKED", `${username}'s ${config.gift}`, "Blocked by Health Inspector Shield!", "type-shield");
+      playSfx("shield");
+      return;
+    }
+
+    if (config.side === "help") {
+      helpTotal += totalCoins;
+      document.getElementById("help-coins").textContent = helpTotal.toLocaleString();
+      adjustShiftTime(config.mega ? 60 : 10);
+      if (totalCoins >= topHelper.coins) {
+        topHelper = { name: username, coins: totalCoins };
+        document.getElementById("top-helper").textContent = `${username} (${totalCoins})`;
+      }
+    } else {
+      trollTotal += totalCoins;
+      document.getElementById("troll-coins").textContent = trollTotal.toLocaleString();
+      adjustShiftTime(config.mega ? -60 : -10);
+      if (totalCoins >= topTroll.coins) {
+        topTroll = { name: username, coins: totalCoins };
+        document.getElementById("top-troll").textContent = `${username} (${totalCoins})`;
+      }
+    }
+
+    const total = helpTotal + trollTotal;
+    const helpPercent = total > 0 ? Math.min(90, Math.max(10, (helpTotal / total) * 100)) : 50;
+    document.getElementById("tug-fill").style.width = `${helpPercent}%`;
+    document.getElementById("tug-divider").style.left = `${helpPercent}%`;
+    document.getElementById("latest-event").textContent =
+      `${combo > 1 ? combo + "x " : ""}${config.gift} • ${username}`;
+
+    const card = document.getElementById(config.cardId);
+    if (card) {
+      card.classList.remove("triggered");
+      void card.offsetWidth;
+      card.classList.add("triggered");
+      setTimeout(() => card.classList.remove("triggered"), 1600);
+    }
+
+    playSfx(config.mega ? "mega" : config.side);
+    const toastStyle = config.mega ? "type-mega" : (config.side === "help" ? "type-help" : "type-troll");
+    const effectLabel = (config.gift === "Rose" && combo >= 5)
+      ? "5x COMBO • 10s Hyper Speed!"
+      : config.effect;
+    showToast(
+      `${config.side === "help" ? "HELPER" : "TROLL"} • ${totalCoins.toLocaleString()} COINS`,
+      displayName,
+      `Sent ${combo > 1 ? combo + "x " : ""}${config.gift} → ${effectLabel}`,
+      toastStyle
+    );
+  }
+
+  function triggerByGiftName(giftName, username = "TikTok Viewer", combo = 1, coinsFallback = 1) {
+    const clean = String(giftName || "").trim().toLowerCase();
+    const match = Object.values(GIFT_CONFIG).find(g => g.gift.toLowerCase() === clean || clean.includes(g.gift.toLowerCase()));
+    if (match) {
+      triggerGift(match, username, combo);
+    } else if (clean) {
+      const side = coinsFallback >= 10 ? "help" : "help";
+      triggerGift({ side, coins: Math.max(1, Number(coinsFallback) || 1), gift: giftName, effect: "Live Kitchen Gift!", cardId: "" }, username, combo);
+    }
+  }
+
+  function panicResetOverlay() {
+    deactivateInspectorShield();
+    document.querySelectorAll(".triggered").forEach(el => el.classList.remove("triggered"));
+    showToast("SYSTEM", "Kitchen Panic Reset", "All visual states & shields cleared", "type-shield");
+  }
+
+  // ==================== HOTKEY BRIDGE ====================
+  window.addEventListener("keydown", (e) => {
+    if (!e.ctrlKey || !e.altKey) return;
+    if (GIFT_CONFIG[e.code]) {
+      e.preventDefault();
+      const item = GIFT_CONFIG[e.code];
+      triggerGift(item, item.side === "help" ? "Chef Supporter" : "Kitchen Menace", 1);
+      return;
+    }
+    if (e.code === "KeyL") {
+      e.preventDefault();
+      addLikes(500);
+      return;
+    }
+    if (e.code === "KeyM") {
+      e.preventDefault();
+      soundEnabled = !soundEnabled;
+      showToast("AUDIO", soundEnabled ? "Overlay SFX Unmuted" : "Overlay SFX Muted", "Press Ctrl+Alt+M to toggle", "type-shield");
+      return;
+    }
+    if (e.code === "Backspace") {
+      e.preventDefault();
+      panicResetOverlay();
+    }
+  });
+
+  // ==================== EXISTING OMAY LOCALHOST:3333 LIVE BRIDGE ====================
+  if (window.TikPulse && typeof TikPulse.connect === "function") {
+    TikPulse.connect({
+      onGift(evt) {
+        const user = evt.nickname || evt.username || "TikTok Viewer";
+        const combo = Math.max(1, Number(evt.repeatCount) || 1);
+        const coins = Math.max(1, Number(evt.diamondCount || evt.coins) || 1);
+        if (String(evt.giftName || "").toLowerCase() === "panic reset") {
+          panicResetOverlay();
+          return;
+        }
+        triggerByGiftName(evt.giftName || "Rose", user, combo, coins);
+      },
+      onLike(evt) {
+        addLikes(Number(evt.likeCount || evt.count) || 1);
+      }
+    });
+  }
+</script>
+</body>
+</html>

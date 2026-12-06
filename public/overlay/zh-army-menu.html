@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — C&C Generals Zero Hour LIVE Menu</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #fff;
+      overflow: hidden;
+      padding: 12px;
+    }
+
+    #alert-banner {
+      max-width: 820px;
+      margin: 0 auto 10px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: 800;
+      background: rgba(8, 14, 24, 0.9);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fbbf24;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: all 0.22s ease;
+    }
+    #alert-banner.show { opacity: 1; transform: translateY(0); }
+    #alert-banner.help { border-color: #34d399; color: #6ee7b7; }
+    #alert-banner.troll { border-color: #ff2a5f; color: #fda4af; }
+
+    .wrap {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    .col {
+      background: rgba(8, 13, 22, 0.86);
+      border-radius: 16px;
+      padding: 12px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .col.help { border: 2px solid rgba(16, 185, 129, 0.72); }
+    .col.troll { border: 2px solid rgba(255, 42, 95, 0.72); }
+
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-weight: 900;
+      font-size: 13.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .col.help .col-head {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.28), rgba(0, 242, 234, 0.12));
+      color: #34d399;
+    }
+    .col.troll .col-head {
+      background: linear-gradient(90deg, rgba(255, 42, 95, 0.28), rgba(249, 115, 22, 0.12));
+      color: #fb7185;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .row.pop-help { transform: scale(1.04); background: rgba(16, 185, 129, 0.26); border-color: #34d399; }
+    .row.pop-troll { transform: scale(1.04); background: rgba(255, 42, 95, 0.26); border-color: #ff2a5f; }
+
+    .icon-box { width: 32px; height: 32px; display: grid; place-items: center; flex-shrink: 0; }
+    .info { flex: 1; min-width: 0; }
+    .action { font-size: 12.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gift-sub { font-size: 10.5px; color: #94a3b8; margin-top: 1px; }
+
+    .coin-pill {
+      font-size: 11px;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fbbf24;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="alert-banner">⭐ C&amp;C Generals Zero Hour — Send a Gift to Command the Battle!</div>
+
+  <div class="wrap">
+    <div class="col help">
+      <div class="col-head">
+        <span>🟢 HELP MY ARMY</span>
+        <span style="font-size:11px;opacity:0.85">REINFORCE</span>
+      </div>
+      <div id="helpList"></div>
+    </div>
+
+    <div class="col troll">
+      <div class="col-head">
+        <span>🔴 SPAWN ENEMY / BUFF AI</span>
+        <span style="font-size:11px;opacity:0.85">BOSS WAVE</span>
+      </div>
+      <div id="trollList"></div>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=42"></script>
+  <script>
+    const DEFAULT_HELP = [
+      { giftName: 'Rose', coins: 1, emoji: '🌹', actionLabel: 'Train Infantry Squad' },
+      { giftName: 'Finger Heart', coins: 5, emoji: '❤️', actionLabel: 'Build Heavy Tank' },
+      { giftName: 'Heart Gaze', coins: 10, emoji: '💙', actionLabel: 'Build Aurora / Mig Jet' },
+      { giftName: 'Live Up Earth', coins: 15, emoji: '🌍', actionLabel: 'Deploy A-10 / Artillery' },
+      { giftName: 'Perfume', coins: 20, emoji: '💎', actionLabel: 'Overlord / Paladin Tank' },
+      { giftName: 'Corgi', coins: 299, emoji: '🐶', actionLabel: 'Select All & Attack Move!' },
+      { giftName: 'Money Gun', coins: 500, emoji: '💵', actionLabel: 'Launch Superweapon!' },
+      { giftName: 'Galaxy', coins: 1000, emoji: '🌌', actionLabel: 'Nuke + Full Army Rush!' }
+    ];
+
+    const DEFAULT_TROLL = [
+      { giftName: 'GG', coins: 1, emoji: '🎮', actionLabel: 'Spawn GLA Angry Mob (AK-47)' },
+      { giftName: 'Overreact', coins: 5, emoji: '😜', actionLabel: 'Spawn 2x Enemy Flame Tanks' },
+      { giftName: 'Rosa', coins: 10, emoji: '🌺', actionLabel: 'Buff Enemy AI (+$5k & Armor!)' },
+      { giftName: 'Tiny Dino', coins: 15, emoji: '🐉', actionLabel: 'Spawn GLA Bomb Truck Ambush!' },
+      { giftName: 'Rage Mode', coins: 20, emoji: '🔥', actionLabel: 'Spawn 3-Star HEROIC Overlord!' },
+      { giftName: 'Boxing Gloves', coins: 299, emoji: '💥', actionLabel: 'Enemy Juggernaut Tank (5x HP!)' },
+      { giftName: 'Swan', coins: 699, emoji: '🕊️', actionLabel: 'Upgrade ALL Enemies to Heroic!' },
+      { giftName: 'Diamond', coins: 1000, emoji: '💎', actionLabel: 'BOSS: 4x Emperor Tanks + Scud!' }
+    ];
+
+    let helpItems = DEFAULT_HELP;
+    let trollItems = DEFAULT_TROLL;
+
+    function isTrollRule(r) {
+      if (r.side === 'troll') return true;
+      if (r.side === 'help') return false;
+      const txt = `${r.actionLabel || ''} ${r.command || ''}`.toLowerCase();
+      return txt.includes('enemy') || txt.includes('boss') || txt.includes('troll') || txt.includes('mob') || txt.includes('bomb') || txt.includes('heroic') || txt.includes('scud');
+    }
+
+    function renderList(elId, items) {
+      const el = document.getElementById(elId);
+      el.innerHTML = items.map((item) => {
+        const icon = window.TikPulse?.giftIconHtml ? TikPulse.giftIconHtml(item.giftName, item.emoji || '🎁', 30) : (item.emoji || '🎁');
+        const c = Number(item.coins) || 1;
+        return `
+          <div class="row" data-gift="${TikPulse.escapeHtml((item.giftName || '').toLowerCase())}">
+            <div class="icon-box">${icon}</div>
+            <div class="info">
+              <div class="action">${TikPulse.escapeHtml(item.actionLabel || item.giftName)}</div>
+              <div class="gift-sub">${TikPulse.escapeHtml(item.giftName)}</div>
+            </div>
+            <div class="coin-pill">${c.toLocaleString()}c</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderList('helpList', helpItems);
+      renderList('trollList', trollItems);
+    }
+
+    let bannerTimer = null;
+    function showBanner(msg, side) {
+      const b = document.getElementById('alert-banner');
+      b.innerHTML = msg;
+      b.className = `show ${side}`;
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => { b.className = ''; }, 3200);
+    }
+
+    function applyState(s) {
+      const rules = (s?.config?.giftActions || []).filter((r) => (r.triggerType || 'gift') === 'gift' && r.enabled !== false && String(r.command || '').startsWith('zh_'));
+      if (rules.length >= 2) {
+        helpItems = rules.filter((r) => !isTrollRule(r));
+        trollItems = rules.filter((r) => isTrollRule(r));
+      } else {
+        helpItems = DEFAULT_HELP;
+        trollItems = DEFAULT_TROLL;
+      }
+      renderAll();
+    }
+
+    function handleIncomingGift(ev) {
+      if (!ev) return;
+      const g = (ev.giftName || '').toLowerCase();
+      const user = TikPulse.escapeHtml(ev.nickname || ev.username || 'Viewer');
+      const row = document.querySelector(`.row[data-gift="${g}"]`);
+      if (row) {
+        const isTroll = !!row.closest('.col.troll');
+        row.classList.add(isTroll ? 'pop-troll' : 'pop-help');
+        setTimeout(() => row.classList.remove('pop-troll', 'pop-help'), 550);
+        const act = row.querySelector('.action')?.textContent || ev.giftName;
+        showBanner(`${isTroll ? '🔴 ENEMY BOSS SPAWNED!' : '🟢 REINFORCEMENTS!'} <b>${user}</b> sent ${TikPulse.escapeHtml(ev.giftName)} → ${TikPulse.escapeHtml(act)}`, isTroll ? 'troll' : 'help');
+      }
+    }
+
+    renderAll();
+
+    if (window.TikPulse && typeof TikPulse.connect === 'function') {
+      TikPulse.connect({
+        init: applyState,
+        state: applyState,
+        gift: handleIncomingGift
+      });
+    }
+  </script>
+</body>
+</html>

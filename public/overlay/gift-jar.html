@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — 3D Glass Mason Gift Jar</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: grid; place-items: center;
+    }
+    .wrap {
+      position: relative;
+      width: 420px;
+      height: 520px;
+    }
+    canvas {
+      display: block;
+      width: 420px;
+      height: 520px;
+    }
+    .top-pill {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 14, 22, 0.92);
+      border: 1.5px solid rgba(168, 85, 247, 0.78);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+      border-radius: 12px;
+      padding: 4px 16px;
+      color: #fff;
+      font-weight: 900;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      z-index: 5;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .top-pill .sep {
+      color: rgba(255, 255, 255, 0.45);
+      margin: 0 4px;
+    }
+    .top-pill .cap {
+      color: rgba(255, 255, 255, 0.82);
+      font-size: 14.5px;
+    }
+    .top-pill.overflowing {
+      border-color: #fe2c55;
+      box-shadow: 0 4px 20px rgba(254, 44, 85, 0.55);
+    }
+    .top-pill.overflowing #jarCount {
+      color: #facc15;
+    }
+    .float-tag {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 18, 28, 0.94);
+      border: 1px solid rgba(250, 204, 21, 0.65);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12.5px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: all 0.22s ease;
+      white-space: nowrap;
+      z-index: 6;
+    }
+    .float-tag.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(3px);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="topPill" class="top-pill">
+      <span id="jarCount">0</span><span class="sep">/</span><span id="jarCap" class="cap">50</span>
+    </div>
+    <div id="floatTag" class="float-tag">🌹 Gift +1</div>
+    <canvas id="jarCanvas" width="420" height="520"></canvas>
+  </div>
+
+  <script src="/overlay-common.js?v=36"></script>
+  <script>
+    const canvas = document.getElementById('jarCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 420, H = 520;
+
+    // Large Mason Jar Geometry filling the 420x520 frame cleanly
+    const JAR = {
+      neckLeft: 122,
+      neckRight: 298,
+      neckTop: 86,
+      neckBottom: 128,
+      shoulderBottom: 172,
+      left: 68,
+      right: 352,
+      bottom: 492,
+      cornerR: 34
+    };
+
+    const BALL_R = 17;
+    const balls = [];
+    const fireworks = [];
+    let capacity = 50;
+    let totalCount = 0;
+    let targetFps = 60;
+    let liquidFillEnabled = true;
+    let liquidPct = 0;
+    let shakePower = 0;
+    let wasFull = false;
+    let lastFrameTime = 0;
+    let lastGiftTs = 0;
+    let lastGiftType = { emoji: '🌹', giftName: 'Rose' };
+
+    function triggerJarFireworks() {
+      const colors = ['#25f4ee', '#fe2c55', '#facc15', '#a855f7', '#22c55e', '#ffffff'];
+      for (let i = 0; i < 40; i++) {
+        const ang = -Math.PI * 0.9 + Math.random() * Math.PI * 0.8;
+        const spd = 3.2 + Math.random() * 5.2;
+        fireworks.push({
+          x: W / 2 + (Math.random() - 0.5) * 60,
+          y: JAR.neckTop + 6,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 1.5,
+          r: 2.5 + Math.random() * 3.5,
+          color: colors[i % colors.length],
+          life: 1.0
+        });
+      }
+      if (window.TikPulse?.playSound) {
+        const vol = window._jarCfg?.overlayAudio?.['gift-jar']?.volume ?? 0.8;
+        if (window._jarCfg?.overlayAudio?.['gift-jar']?.enabled !== false) {
+          TikPulse.playSound('win', vol);
+        }
+      }
+    }
+
+    const spriteCache = {};
+    function getGiftImage(giftName) {
+      if (!giftName || !window.TikPulse || !TikPulse.giftIconHtml) return null;
+      const key = String(giftName).trim().toLowerCase();
+      if (spriteCache[key] !== undefined) return spriteCache[key];
+      const svg = TikPulse.giftIconHtml(giftName, '', 54);
+      if (!svg || !svg.startsWith('<svg')) {
+        spriteCache[key] = null;
+        return null;
+      }
+      const img = new Image();
+      img.onerror = () => { spriteCache[key] = null; };
+      img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+      spriteCache[key] = img;
+      return img;
+    }
+
+    // Generate dense hexagonal packing slots inside the jar from bottom all the way to the top rim (neckTop)
+    function buildPackedInteriorSlots() {
+      const r = BALL_R;
+      const pad = r + 3;
+      const stepX = r * 1.78;
+      const stepY = r * 1.54;
+      const slots = [];
+      let row = 0;
+
+      for (let y = JAR.bottom - pad; y >= JAR.neckTop + r - 2; y -= stepY) {
+        let minX, maxX;
+        if (y < JAR.neckBottom) {
+          minX = JAR.neckLeft + pad;
+          maxX = JAR.neckRight - pad;
+        } else if (y < JAR.shoulderBottom) {
+          const t = (y - JAR.neckBottom) / (JAR.shoulderBottom - JAR.neckBottom);
+          minX = JAR.neckLeft + (JAR.left - JAR.neckLeft) * t + pad;
+          maxX = JAR.neckRight + (JAR.right - JAR.neckRight) * t - pad;
+        } else {
+          const cornerInset = (y > JAR.bottom - JAR.cornerR) ? 10 : 0;
+          minX = JAR.left + pad + cornerInset;
+          maxX = JAR.right - pad - cornerInset;
+        }
+        const offset = (row % 2 === 1) ? stepX * 0.48 : 0;
+        for (let x = minX + offset; x <= maxX + 1; x += stepX) {
+          slots.push({ x, y });
+        }
+        row++;
+      }
+      return slots;
+    }
+
+    const PACKED_SLOTS = buildPackedInteriorSlots();
+    const FULL_INSIDE_COUNT = PACKED_SLOTS.length;
+
+    // Check if the physical balls inside the jar actually reach into the neck/top rim!
+    function isJarPhysicallyFullToRim() {
+      let topNeckBalls = 0;
+      for (const b of balls) {
+        if (b.inside && b.y <= JAR.neckBottom + BALL_R * 0.6) {
+          topNeckBalls++;
+        }
+      }
+      return topNeckBalls >= 3;
+    }
+
+    function countInsideBalls() {
+      let c = 0;
+      for (const b of balls) if (b.inside) c++;
+      return c;
+    }
+
+    function getTargetInsideBalls(count, cap) {
+      if (count <= 0) return 0;
+      const c = Math.max(1, cap || 50);
+      if (count >= c) return FULL_INSIDE_COUNT;
+      // Scale smoothly below the top neck row while count < cap
+      const maxBeforeFull = Math.max(1, FULL_INSIDE_COUNT - 4);
+      return Math.min(maxBeforeFull, Math.max(1, Math.round((count / c) * maxBeforeFull)));
+    }
+
+    let jarGiftsHistory = [];
+    function rebuildJarFromCount(targetCount) {
+      balls.length = 0;
+      if (targetCount <= 0) return;
+      const sampleGifts = ['Rose', 'Corgi', 'Doughnut', 'Galaxy', 'Ice Cream Cone', 'GG', 'TikTok', 'Heart Me', 'Paper Crane', 'Finger Heart', 'Cap', 'Money Gun', 'Crown', 'Diamond', 'Confetti', 'Perfume'];
+      const sampleEmojis = ['🌹', '🐶', '🍩', '🌌', '🍦', '🎮', '🍺', '🧡', '🦢', '❤️', '🎩', '☢️', '👑', '💎', '🎉', '🧴'];
+      const pickGiftAt = (i) => {
+        if (jarGiftsHistory.length > 0 && i < jarGiftsHistory.length) {
+          const item = jarGiftsHistory[jarGiftsHistory.length - 1 - i];
+          if (item && item.giftName) return { giftName: item.giftName, emoji: item.emoji || '🌹' };
+        }
+        const idx = i % sampleGifts.length;
+        return { giftName: sampleGifts[idx], emoji: sampleEmojis[idx] };
+      };
+
+      const numInside = getTargetInsideBalls(targetCount, capacity);
+      for (let i = 0; i < numInside && i < PACKED_SLOTS.length; i++) {
+        const slot = PACKED_SLOTS[i];
+        const picked = pickGiftAt(i);
+        const gName = picked.giftName;
+        balls.push({
+          x: slot.x + (Math.random() - 0.5) * 1.2,
+          y: slot.y + (Math.random() - 0.5) * 1.2,
+          vx: 0,
+          vy: 0,
+          r: BALL_R,
+          angle: (Math.random() - 0.5) * 0.3,
+          vAngle: 0,
+          emoji: picked.emoji,
+          giftName: gName,
+          img: getGiftImage(gName),
+          inside: true,
+          sleep: 20
+        });
+      }
+
+      // ONLY spawn overflow balls outside if targetCount > capacity (jar is packed to the neck)!
+      if (targetCount > capacity) {
+        const excess = Math.min(36, targetCount - capacity);
+        for (let k = 0; k < excess; k++) {
+          const picked = pickGiftAt(numInside + k);
+          const gName = picked.giftName;
+          const side = (k % 2 === 0) ? -1 : 1;
+          const tier = Math.floor(k / 2);
+          const col = tier % 2;
+          const row = Math.floor(tier / 2);
+          const baseX = side < 0 ? (JAR.left - BALL_R - 8 - col * (BALL_R * 1.9)) : (JAR.right + BALL_R + 8 + col * (BALL_R * 1.9));
+          const baseY = JAR.bottom - BALL_R - row * (BALL_R * 1.85);
+          balls.push({
+            x: Math.max(BALL_R + 8, Math.min(W - BALL_R - 8, baseX)),
+            y: Math.max(JAR.neckTop, baseY),
+            vx: 0,
+            vy: 0,
+            r: BALL_R,
+            angle: (Math.random() - 0.5) * 0.35,
+            vAngle: 0,
+            emoji: picked.emoji,
+            giftName: gName,
+            img: getGiftImage(gName),
+            inside: false,
+            sleep: 20
+          });
+        }
+      }
+    }
+
+    function dropOneBall(emoji, giftName, forceInside) {
+      const r = BALL_R;
+      const gName = giftName || (emoji === '🌹' ? 'Rose' : emoji === '🎮' ? 'GG' : emoji === '🍺' ? 'TikTok' : 'Rose');
+      const img = getGiftImage(gName);
+      lastGiftType = { emoji: emoji || '🌹', giftName: gName };
+
+      // NEVER drop a ball outside unless totalCount > capacity AND the jar interior is physically packed to the top rim!
+      const isInside = forceInside || (totalCount <= capacity) || !isJarPhysicallyFullToRim();
+
+      let x, y, vx, vy;
+      if (isInside) {
+        const pad = r + 4;
+        x = JAR.neckLeft + pad + Math.random() * Math.max(6, (JAR.neckRight - JAR.neckLeft) - pad * 2);
+        y = JAR.neckTop + r;
+        vx = (Math.random() - 0.5) * 0.5;
+        vy = 1.8 + Math.random() * 0.7;
+      } else {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        x = (W / 2) + side * (6 + Math.random() * ((JAR.neckRight - JAR.neckLeft) * 0.42));
+        y = JAR.neckTop - r * 0.6;
+        vx = side * (0.9 + Math.random() * 1.2);
+        vy = 1.5 + Math.random() * 0.7;
+      }
+
+      for (const b of balls) {
+        if (Math.abs(b.x - x) < 48 && b.y < JAR.shoulderBottom + 30) b.sleep = 0;
+      }
+
+      balls.push({
+        x, y, vx, vy, r,
+        angle: (Math.random() - 0.5) * 0.3,
+        vAngle: (Math.random() - 0.5) * 0.02,
+        emoji: emoji || '🌹',
+        giftName: gName,
+        img,
+        inside: isInside,
+        sleep: 0
+      });
+
+      if (balls.length > 165) {
+        const outIdx = balls.findIndex((b) => !b.inside);
+        if (outIdx !== -1) balls.splice(outIdx, 1);
+        else balls.shift();
+      }
+    }
+
+    function showTag(text) {
+      const el = document.getElementById('floatTag');
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2100);
+    }
+
+    function updateHud() {
+      const full = totalCount >= capacity;
+      document.getElementById('jarCount').textContent = totalCount;
+      document.getElementById('jarCap').textContent = capacity;
+      const pill = document.getElementById('topPill');
+      if (full) pill.classList.add('overflowing');
+      else pill.classList.remove('overflowing');
+    }
+
+    function collideSegment(b, x1, y1, x2, y2, halfT = 4, bounce = 0.08) {
+      const vx = x2 - x1;
+      const vy = y2 - y1;
+      const lenSq = vx * vx + vy * vy || 1;
+      let t = ((b.x - x1) * vx + (b.y - y1) * vy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const cx = x1 + t * vx;
+      const cy = y1 + t * vy;
+      const dx = b.x - cx;
+      const dy = b.y - cy;
+      const dist = Math.hypot(dx, dy) || 0.0001;
+      const minDist = b.r + halfT;
+      if (dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = minDist - dist;
+        b.x += nx * overlap;
+        b.y += ny * overlap;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) {
+          b.vx -= (1 + bounce) * vn * nx;
+          b.vy -= (1 + bounce) * vn * ny;
+          const tx = -ny, ty = nx;
+          const vt = b.vx * tx + b.vy * ty;
+          b.vx -= vt * 0.25 * tx;
+          b.vy -= vt * 0.25 * ty;
+        }
+        if (ny < -0.4) b.supported = true;
+      }
+    }
+
+    let topUpTick = 0;
+    function stepPhysics() {
+      const gravity = 0.32;
+      const airDamp = 0.985;
+      const SLEEP_AFTER = 6;
+
+      // 1. Hard guarantee: if totalCount <= capacity, ZERO outside balls can exist!
+      if (totalCount <= capacity) {
+        for (let i = balls.length - 1; i >= 0; i--) {
+          if (!balls[i].inside) balls.splice(i, 1);
+        }
+      } else {
+        // 2. Hard guarantee: if totalCount > capacity and gravity settled the inside pile below the neck,
+        // automatically top up the inside neck gently so the jar stays 100% packed without jittering!
+        topUpTick++;
+        if (topUpTick % 12 === 0 && !isJarPhysicallyFullToRim() && countInsideBalls() < FULL_INSIDE_COUNT + 14) {
+          dropOneBall(lastGiftType.emoji, lastGiftType.giftName, true);
+        }
+      }
+
+      let anyAwake = false;
+      for (const b of balls) {
+        b.supported = false;
+        if (b.sleep > SLEEP_AFTER) {
+          b.vx = 0; b.vy = 0; b.vAngle = 0;
+          continue;
+        }
+        anyAwake = true;
+        b.vy = Math.min(12, b.vy + gravity);
+        b.vx = Math.max(-10, Math.min(10, b.vx * airDamp));
+        b.vy *= airDamp;
+        b.x += b.vx;
+        b.y += b.vy;
+        b.angle += b.vAngle;
+        b.vAngle *= 0.85;
+      }
+
+      if (!anyAwake) return;
+
+      for (let iter = 0; iter < 4; iter++) {
+        // Circle-circle collisions (4 iterations for rock-solid stacking with zero jitter)
+        for (let i = 0; i < balls.length; i++) {
+          const a = balls[i];
+          for (let j = i + 1; j < balls.length; j++) {
+            const b = balls[j];
+            const aAsleep = a.sleep > SLEEP_AFTER;
+            const bAsleep = b.sleep > SLEEP_AFTER;
+            if (aAsleep && bAsleep) continue;
+            if (a.inside !== b.inside && a.y > JAR.neckBottom && b.y > JAR.neckBottom) continue;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const minDist = (a.r + b.r) * 0.97;
+            if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;
+            const dist = Math.hypot(dx, dy) || 0.001;
+            if (dist < minDist - 0.35) {
+              const overlap = (minDist - dist) * 0.46;
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const aW = aAsleep ? 0 : 0.5;
+              const bW = bAsleep ? 0 : 0.5;
+              const sW = aW + bW || 1;
+
+              if (!aAsleep) {
+                a.x -= nx * overlap * (aW / sW) * 2;
+                a.y -= ny * overlap * (aW / sW) * 2;
+              }
+              if (!bAsleep) {
+                b.x += nx * overlap * (bW / sW) * 2;
+                b.y += ny * overlap * (bW / sW) * 2;
+              }
+
+              if (ny < -0.35) b.supported = true;
+              if (ny > 0.35) a.supported = true;
+
+              const rvx = b.vx - a.vx;
+              const rvy = b.vy - a.vy;
+              const vn = rvx * nx + rvy * ny;
+              if (vn < 0) {
+                // Only wake a sleeping ball if hit with real momentum
+                if (aAsleep && Math.abs(vn) > 1.4) a.sleep = 0;
+                if (bAsleep && Math.abs(vn) > 1.4) b.sleep = 0;
+
+                const imp = -(1 + 0.02) * vn * 0.5;
+                if (a.sleep <= SLEEP_AFTER) {
+                  a.vx -= imp * nx;
+                  a.vy -= imp * ny;
+                  a.vx *= 0.78;
+                }
+                if (b.sleep <= SLEEP_AFTER) {
+                  b.vx += imp * nx;
+                  b.vy += imp * ny;
+                  b.vx *= 0.78;
+                }
+              }
+            }
+          }
+        }
+
+        // Strict Interior vs Exterior Wall Constraints
+        for (const b of balls) {
+          if (b.inside) {
+            const pad = b.r + 3;
+
+            // Ceiling at the top rim so inside balls pack right at the jar mouth and never float above it
+            if (b.y < JAR.neckTop + b.r - 2) {
+              b.y = JAR.neckTop + b.r - 2;
+              if (b.vy < 0) b.vy = 0;
+            }
+
+            let minX, maxX;
+            if (b.y < JAR.neckBottom) {
+              minX = JAR.neckLeft + pad;
+              maxX = JAR.neckRight - pad;
+            } else if (b.y < JAR.shoulderBottom) {
+              const t = (b.y - JAR.neckBottom) / (JAR.shoulderBottom - JAR.neckBottom);
+              minX = JAR.neckLeft + (JAR.left - JAR.neckLeft) * t + pad;
+              maxX = JAR.neckRight + (JAR.right - JAR.neckRight) * t - pad;
+            } else {
+              minX = JAR.left + pad;
+              maxX = JAR.right - pad;
+            }
+            if (b.x < minX) { b.x = minX; if (b.vx < 0) b.vx = -b.vx * 0.1; }
+            if (b.x > maxX) { b.x = maxX; if (b.vx > 0) b.vx = -b.vx * 0.1; }
+
+            const bottomLimit = JAR.bottom - pad;
+            if (b.y > bottomLimit) {
+              b.y = bottomLimit;
+              if (b.vy > 0) b.vy = -b.vy * 0.06;
+              b.vx *= 0.7;
+              b.supported = true;
+            }
+
+            const cornerRadius = JAR.cornerR + 4;
+            if (b.y > JAR.bottom - cornerRadius) {
+              if (b.x < JAR.left + cornerRadius) {
+                const cx = JAR.left + cornerRadius, cy = JAR.bottom - cornerRadius;
+                const dx = b.x - cx, dy = b.y - cy;
+                if (dx < 0 && dy > 0) {
+                  const dist = Math.hypot(dx, dy) || 0.001;
+                  const maxR = Math.max(2, cornerRadius - pad);
+                  if (dist > maxR) {
+                    b.x = cx + (dx / dist) * maxR;
+                    b.y = cy + (dy / dist) * maxR;
+                    b.supported = true;
+                  }
+                }
+              } else if (b.x > JAR.right - cornerRadius) {
+                const cx = JAR.right - cornerRadius, cy = JAR.bottom - cornerRadius;
+                const dx = b.x - cx, dy = b.y - cy;
+                if (dx > 0 && dy > 0) {
+                  const dist = Math.hypot(dx, dy) || 0.001;
+                  const maxR = Math.max(2, cornerRadius - pad);
+                  if (dist > maxR) {
+                    b.x = cx + (dx / dist) * maxR;
+                    b.y = cy + (dy / dist) * maxR;
+                    b.supported = true;
+                  }
+                }
+              }
+            }
+          } else {
+            // Overflowing ball (ONLY when totalCount > capacity AND jar is packed to the rim)
+            collideSegment(b, JAR.neckLeft, JAR.neckTop, JAR.neckLeft, JAR.neckBottom, 5, 0.08);
+            collideSegment(b, JAR.neckLeft, JAR.neckBottom, JAR.left, JAR.shoulderBottom, 5, 0.08);
+            collideSegment(b, JAR.left, JAR.shoulderBottom, JAR.left, JAR.bottom, 5, 0.08);
+
+            collideSegment(b, JAR.neckRight, JAR.neckTop, JAR.neckRight, JAR.neckBottom, 5, 0.08);
+            collideSegment(b, JAR.neckRight, JAR.neckBottom, JAR.right, JAR.shoulderBottom, 5, 0.08);
+            collideSegment(b, JAR.right, JAR.shoulderBottom, JAR.right, JAR.bottom, 5, 0.08);
+
+            if (b.y > JAR.neckTop + 4 && b.x > JAR.left - b.r - 4 && b.x < JAR.right + b.r + 4) {
+              if (b.y < JAR.shoulderBottom) {
+                const dir = b.x < W / 2 ? -1 : 1;
+                b.vx += dir * 0.28;
+              } else {
+                if (b.x < W / 2) {
+                  b.x = JAR.left - b.r - 5;
+                  if (b.vx > 0) b.vx = -b.vx * 0.12;
+                } else {
+                  b.x = JAR.right + b.r + 5;
+                  if (b.vx < 0) b.vx = -b.vx * 0.12;
+                }
+              }
+            }
+
+            const outerPad = 16 + b.r;
+            if (b.x < outerPad) { b.x = outerPad; if (b.vx < 0) b.vx = -b.vx * 0.12; }
+            if (b.x > W - outerPad) { b.x = W - outerPad; if (b.vx > 0) b.vx = -b.vx * 0.12; }
+
+            if (b.y + b.r > JAR.bottom) {
+              b.y = JAR.bottom - b.r;
+              if (b.vy > 0) b.vy = -b.vy * 0.08;
+              b.vx *= 0.72;
+              b.supported = true;
+            }
+          }
+        }
+      }
+
+      for (const b of balls) {
+        if (b.sleep > SLEEP_AFTER) continue;
+        const speed = Math.hypot(b.vx, b.vy);
+        if (b.supported && speed < 0.55) {
+          b.vx *= 0.38;
+          b.vy *= 0.38;
+          b.vAngle *= 0.35;
+          if (speed < 0.25) b.sleep = (b.sleep || 0) + 1;
+        } else if (speed > 0.85) {
+          b.sleep = 0;
+        }
+      }
+    }
+
+    const jarBackCache = document.createElement('canvas');
+    jarBackCache.width = W; jarBackCache.height = H;
+    const jarFrontCache = document.createElement('canvas');
+    jarFrontCache.width = W; jarFrontCache.height = H;
+    let cachedFullState = null;
+
+    function buildJarCaches(full) {
+      cachedFullState = full;
+      const bCtx = jarBackCache.getContext('2d');
+      bCtx.clearRect(0, 0, W, H);
+      bCtx.save();
+      traceMasonJarPath(bCtx);
+      bCtx.closePath();
+      const grad = bCtx.createLinearGradient(JAR.left, JAR.neckTop, JAR.right, JAR.bottom);
+      grad.addColorStop(0, 'rgba(18, 24, 38, 0.48)');
+      grad.addColorStop(0.5, 'rgba(12, 16, 26, 0.62)');
+      grad.addColorStop(1, 'rgba(8, 10, 18, 0.78)');
+      bCtx.fillStyle = grad;
+      bCtx.fill();
+      bCtx.beginPath();
+      bCtx.ellipse(W / 2, JAR.neckTop, (JAR.neckRight - JAR.neckLeft) / 2, 6, 0, 0, Math.PI * 2);
+      bCtx.fillStyle = 'rgba(14, 18, 30, 0.55)';
+      bCtx.fill();
+      bCtx.restore();
+
+      const fCtx = jarFrontCache.getContext('2d');
+      fCtx.clearRect(0, 0, W, H);
+      fCtx.save();
+      fCtx.beginPath();
+      fCtx.ellipse(W / 2, JAR.bottom - 6, (JAR.right - JAR.left) / 2 - 16, 5, 0, 0, Math.PI * 2);
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      fCtx.fill();
+      traceMasonJarPath(fCtx);
+      fCtx.strokeStyle = full ? 'rgba(255, 255, 255, 0.92)' : 'rgba(226, 232, 240, 0.85)';
+      fCtx.lineWidth = 3.8;
+      fCtx.lineCap = 'round';
+      fCtx.lineJoin = 'round';
+      fCtx.shadowColor = full ? 'rgba(254, 44, 85, 0.5)' : 'rgba(255, 255, 255, 0.22)';
+      fCtx.shadowBlur = full ? 12 : 7;
+      fCtx.stroke();
+      fCtx.shadowBlur = 0;
+      const neckW = JAR.neckRight - JAR.neckLeft;
+      fCtx.beginPath();
+      fCtx.roundRect(JAR.neckLeft - 6, JAR.neckTop - 4, neckW + 12, 8, 4);
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      fCtx.fill();
+      fCtx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      fCtx.lineWidth = 2.2;
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.roundRect(JAR.neckLeft - 4, JAR.neckTop + 8, neckW + 8, 5.5, 2.8);
+      fCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      fCtx.fill();
+      fCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      fCtx.lineWidth = 1.6;
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.moveTo(JAR.neckLeft + 9, JAR.neckBottom + 3);
+      fCtx.quadraticCurveTo(JAR.left + 13, JAR.shoulderBottom - 2, JAR.left + 11, JAR.shoulderBottom + 16);
+      fCtx.lineTo(JAR.left + 11, JAR.bottom - 34);
+      fCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      fCtx.lineWidth = 4.5;
+      fCtx.lineCap = 'round';
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.moveTo(JAR.right - 11, JAR.shoulderBottom + 22);
+      fCtx.lineTo(JAR.right - 11, JAR.bottom - 38);
+      fCtx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+      fCtx.lineWidth = 3;
+      fCtx.lineCap = 'round';
+      fCtx.stroke();
+      fCtx.restore();
+    }
+
+    function traceMasonJarPath(c = ctx) {
+      const r = JAR.cornerR;
+      c.beginPath();
+      c.moveTo(JAR.neckLeft, JAR.neckTop);
+      c.lineTo(JAR.neckLeft, JAR.neckBottom);
+      c.quadraticCurveTo(JAR.neckLeft, JAR.neckBottom + 12, JAR.left, JAR.shoulderBottom);
+      c.lineTo(JAR.left, JAR.bottom - r);
+      c.quadraticCurveTo(JAR.left, JAR.bottom, JAR.left + r, JAR.bottom);
+      c.lineTo(JAR.right - r, JAR.bottom);
+      c.quadraticCurveTo(JAR.right, JAR.bottom, JAR.right, JAR.bottom - r);
+      c.lineTo(JAR.right, JAR.shoulderBottom);
+      c.quadraticCurveTo(JAR.neckRight, JAR.neckBottom + 12, JAR.neckRight, JAR.neckBottom);
+      c.lineTo(JAR.neckRight, JAR.neckTop);
+    }
+
+    function drawJarBack() {
+      const full = totalCount >= capacity;
+      if (cachedFullState !== full) buildJarCaches(full);
+      ctx.drawImage(jarBackCache, 0, 0);
+    }
+
+    function drawJarFront() {
+      const full = totalCount >= capacity;
+      if (cachedFullState !== full) buildJarCaches(full);
+      ctx.drawImage(jarFrontCache, 0, 0);
+    }
+
+    function drawGiftSprite(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      if (b.img && b.img.complete && b.img.naturalWidth > 0) {
+        const sz = b.r * 1.92;
+        ctx.drawImage(b.img, -sz / 2, -sz / 2, sz, sz);
+      } else {
+        ctx.font = `${Math.round(b.r * 1.48)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.emoji || '🌹', 0, 1);
+      }
+      ctx.restore();
+    }
+
+    function drawLiquidLevel(now) {
+      if (!liquidFillEnabled) return;
+      const targetPct = Math.min(1, Math.max(0, totalCount / Math.max(1, capacity)));
+      const ease = targetFps === 30 ? 0.16 : 0.08;
+      liquidPct += (targetPct - liquidPct) * ease;
+      if (liquidPct < 0.005) return;
+
+      const fillTop = JAR.bottom - (JAR.bottom - JAR.neckTop - 8) * liquidPct;
+      const t = now * 0.004;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(JAR.left - 10, JAR.bottom + 10);
+      for (let x = JAR.left - 10; x <= JAR.right + 10; x += 12) {
+        const wave = Math.sin(x * 0.04 + t) * 3.2;
+        ctx.lineTo(x, fillTop + wave);
+      }
+      ctx.lineTo(JAR.right + 10, JAR.bottom + 10);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, fillTop, 0, JAR.bottom);
+      if (totalCount >= capacity) {
+        grad.addColorStop(0, 'rgba(254, 44, 85, 0.42)');
+        grad.addColorStop(1, 'rgba(168, 85, 247, 0.52)');
+      } else {
+        grad.addColorStop(0, 'rgba(37, 244, 238, 0.34)');
+        grad.addColorStop(1, 'rgba(139, 92, 246, 0.46)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Crisp glowing neon wave crest
+      ctx.beginPath();
+      for (let x = JAR.left - 10; x <= JAR.right + 10; x += 12) {
+        const wave = Math.sin(x * 0.04 + t) * 3.2;
+        if (x === JAR.left - 10) ctx.moveTo(x, fillTop + wave);
+        else ctx.lineTo(x, fillTop + wave);
+      }
+      ctx.strokeStyle = totalCount >= capacity ? 'rgba(254, 44, 85, 0.82)' : 'rgba(37, 244, 238, 0.75)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function stepAndDrawFireworks() {
+      const dt = targetFps === 30 ? 2 : 1;
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const p = fireworks[i];
+        p.vy += 0.14 * dt;
+        p.vx *= targetFps === 30 ? 0.97 : 0.985;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= 0.018 * dt;
+        if (p.life <= 0) {
+          fireworks.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function render(now = 0) {
+      requestAnimationFrame(render);
+      if (targetFps < 60 && now - lastFrameTime < (1000 / targetFps) - 1) return;
+      lastFrameTime = now;
+
+      stepPhysics();
+      ctx.clearRect(0, 0, W, H);
+
+      ctx.save();
+      if (shakePower > 0.25) {
+        ctx.translate((Math.random() - 0.5) * shakePower, (Math.random() - 0.5) * shakePower);
+        shakePower *= 0.88;
+      } else {
+        shakePower = 0;
+      }
+
+      drawJarBack();
+
+      // Hardware canvas clip so liquid & inside gifts NEVER poke outside the glass jar walls!
+      ctx.save();
+      traceMasonJarPath();
+      ctx.closePath();
+      ctx.clip();
+      drawLiquidLevel(now);
+      for (const b of balls) {
+        if (b.inside) drawGiftSprite(b);
+      }
+      ctx.restore();
+
+      drawJarFront();
+
+      // Only draw overflow balls when totalCount > capacity AND the inside of the jar is packed to the top rim!
+      if (totalCount > capacity && isJarPhysicallyFullToRim()) {
+        for (const b of balls) {
+          if (!b.inside) drawGiftSprite(b);
+        }
+      }
+
+      stepAndDrawFireworks();
+      ctx.restore();
+    }
+
+    requestAnimationFrame(render);
+
+    function applyJarConfig(cfg) {
+      window._jarCfg = cfg;
+      targetFps = Number(cfg?.jar?.fps) === 30 ? 30 : 60;
+      liquidFillEnabled = cfg?.jar?.liquidFill !== false;
+    }
+
+    let jarInitialized = false;
+    fetch('/api/state')
+      .then((r) => r.json())
+      .then((s) => {
+        if (jarInitialized || !s || !s.config) return;
+        jarInitialized = true;
+        applyJarConfig(s.config);
+        jarGiftsHistory = Array.isArray(s.jarGifts) ? s.jarGifts : [];
+        capacity = s.config.jar.capacity || 50;
+        totalCount = s.jarCount || 0;
+        wasFull = totalCount >= capacity;
+        updateHud();
+        rebuildJarFromCount(totalCount);
+      })
+      .catch(() => {});
+
+    TikPulse.connect({
+      init(s) {
+        jarInitialized = true;
+        applyJarConfig(s.config);
+        jarGiftsHistory = Array.isArray(s.jarGifts) ? s.jarGifts : [];
+        capacity = s.config.jar.capacity || 50;
+        totalCount = s.jarCount || 0;
+        wasFull = totalCount >= capacity;
+        updateHud();
+        rebuildJarFromCount(totalCount);
+        if (location.search.includes('preview=1') && balls.length === 0) {
+          ['Rose', 'Heart Me', 'Doughnut', 'Corgi', 'Galaxy'].forEach((gn, idx) => {
+            setTimeout(() => dropOneBall('🌹', gn, true), idx * 120);
+          });
+        }
+      },
+      state(s) {
+        applyJarConfig(s.config);
+        if (Array.isArray(s.jarGifts)) jarGiftsHistory = s.jarGifts;
+        const newCap = s.config.jar.capacity || 50;
+        const newCount = s.jarCount || 0;
+        const capChanged = newCap !== capacity;
+        const manualCountChange = newCount !== totalCount && (Date.now() - lastGiftTs > 600);
+        capacity = newCap;
+        totalCount = newCount;
+        const nowFull = totalCount >= capacity;
+        if (nowFull && !wasFull) triggerJarFireworks();
+        wasFull = nowFull;
+        updateHud();
+        const expectedInside = getTargetInsideBalls(totalCount, capacity);
+        const outOfSync = (Date.now() - lastGiftTs > 1200) && Math.abs(countInsideBalls() - expectedInside) > 6;
+        if (capChanged || manualCountChange || outOfSync || (totalCount === 0 && balls.length > 0)) {
+          rebuildJarFromCount(totalCount);
+        }
+      },
+      gift(g) {
+        lastGiftTs = Date.now();
+        const addCount = Math.max(1, Number(g.repeatCount) || 1);
+        const prevCount = totalCount;
+        totalCount += addCount;
+        for (let i = 0; i < Math.min(addCount, 40); i++) {
+          jarGiftsHistory.push({ giftName: g.giftName || 'Rose', emoji: g.emoji || '🌹' });
+        }
+        if (jarGiftsHistory.length > 160) jarGiftsHistory = jarGiftsHistory.slice(-160);
+        if ((g.totalCoins || 0) >= 99 || (g.diamondCount || 0) >= 99) {
+          shakePower = 10;
+        }
+        const nowFull = totalCount >= capacity;
+        if (nowFull && !wasFull) triggerJarFireworks();
+        wasFull = nowFull;
+        updateHud();
+
+        const desiredInside = getTargetInsideBalls(totalCount, capacity);
+        const currentInside = countInsideBalls();
+        const insideToDrop = Math.max(0, Math.min(FULL_INSIDE_COUNT, desiredInside - currentInside));
+
+        for (let i = 0; i < insideToDrop; i++) {
+          setTimeout(() => {
+            dropOneBall(g.emoji, g.giftName, true);
+          }, i * 35);
+        }
+
+        if (totalCount > capacity) {
+          const prevOverflow = Math.max(0, prevCount - capacity);
+          const newOverflow = Math.max(0, totalCount - capacity);
+          const overflowToDrop = Math.min(16, Math.max(1, newOverflow - prevOverflow));
+          for (let k = 0; k < overflowToDrop; k++) {
+            setTimeout(() => {
+              // dropOneBall will automatically put it inside if the jar isn't packed to the neck yet!
+              dropOneBall(g.emoji, g.giftName, false);
+            }, (insideToDrop + k) * 40);
+          }
+          showTag(`🔥 ${g.nickname} +${addCount} (${totalCount}/${capacity})`);
+        } else {
+          showTag(`${g.emoji || '🌹'} ${g.nickname} +${addCount}`);
+        }
+        TikPulse.playOverlayAudio('gift-jar', window._jarCfg, 'coin');
+      },
+      jar_reset() {
+        balls.length = 0;
+        fireworks.length = 0;
+        jarGiftsHistory = [];
+        totalCount = 0;
+        liquidPct = 0;
+        wasFull = false;
+        updateHud();
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — Subathon Timer</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', 'Segoe UI Emoji', system-ui, sans-serif;
+      display: grid; place-items: center;
+    }
+    .timer-box {
+      position: relative;
+      background: rgba(11, 13, 20, 0.92);
+      border: 2px solid rgba(37, 244, 238, 0.78);
+      box-shadow: 0 0 28px rgba(37, 244, 238, 0.28);
+      border-radius: 18px;
+      padding: 16px 36px;
+      text-align: center;
+      min-width: 360px;
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+    .timer-box.hit-minus {
+      border-color: #fe2c55;
+      box-shadow: 0 0 32px rgba(254, 44, 85, 0.55);
+      transform: scale(0.985);
+    }
+    .timer-box.hit-plus {
+      border-color: #22c55e;
+      box-shadow: 0 0 32px rgba(34, 197, 94, 0.55);
+      transform: scale(1.02);
+    }
+    .timer-box.expired {
+      border-color: #fe2c55;
+      box-shadow: 0 0 30px rgba(254, 44, 85, 0.45);
+    }
+    .timer-box.expired .clock {
+      color: #fe2c55;
+      text-shadow: 0 0 18px rgba(254, 44, 85, 0.55);
+    }
+    .title {
+      font-size: 13px; font-weight: 900; letter-spacing: 2px;
+      color: #25f4ee; text-transform: uppercase;
+    }
+    .timer-box.expired .title {
+      color: #fe2c55;
+    }
+    .clock {
+      font-size: 56px; font-weight: 900; color: #fff;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 18px rgba(37, 244, 238, 0.55);
+      line-height: 1.08; margin-top: 2px;
+    }
+    .rule-bar {
+      margin-top: 6px;
+      display: inline-flex;
+      gap: 14px;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+    }
+    .rule-bar .tap { color: #fe2c55; }
+    .rule-bar .gift { color: #fbbf24; }
+    .delta {
+      position: absolute; top: -14px; right: 18px;
+      background: #22c55e; color: #05130a;
+      font-weight: 900; font-size: 15px;
+      padding: 4px 12px; border-radius: 999px;
+      opacity: 0; transform: translateY(10px);
+      transition: all 0.2s ease;
+    }
+    .delta.minus {
+      background: #fe2c55;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(254, 44, 85, 0.7);
+    }
+    .delta.show { opacity: 1; transform: translateY(-4px); }
+  </style>
+</head>
+<body>
+  <div id="box" class="timer-box">
+    <div id="delta" class="delta">-0.5s</div>
+    <div id="title" class="title">SUBATHON TIMER</div>
+    <div id="clock" class="clock">02:00:00.0</div>
+    <div class="rule-bar">
+      <span id="tapRule" class="tap">👆 TAP = -0.5s</span>
+      <span id="giftRule" class="gift">★ COIN = +2s</span>
+      <span id="folRule" style="color:#25f4ee">+FOLLOW = +10s</span>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=37"></script>
+  <script>
+    let baseServerSeconds = 7200;
+    let timerLockedAtZero = false;
+    let timerCfg = { title: 'SUBATHON TIMER', secondsPerTap: -0.5, secondsPerCoin: 2, secondsPerFollow: 10 };
+
+    function getEffectiveSeconds() {
+      if (timerLockedAtZero || baseServerSeconds <= 0) return 0;
+      return Math.max(0, Number(baseServerSeconds.toFixed(2)));
+    }
+
+    function updateRules(cfg) {
+      if (!cfg || !cfg.timer) return;
+      timerCfg = { ...timerCfg, ...cfg.timer };
+      const tap = Number(timerCfg.secondsPerTap ?? -0.5);
+      const coin = Number(timerCfg.secondsPerCoin ?? 2);
+      const fol = Number(timerCfg.secondsPerFollow ?? 10);
+      document.getElementById('tapRule').textContent = `👆 TAP = ${tap > 0 ? '+' : ''}${tap}s`;
+      document.getElementById('giftRule').textContent = `★ COIN = ${coin >= 0 ? '+' : ''}${coin}s`;
+      document.getElementById('folRule').textContent = `+FOLLOW = ${fol >= 0 ? '+' : ''}${fol}s`;
+    }
+
+    function showDeltaBadge(delta) {
+      if (timerLockedAtZero || !delta || delta === 0) return;
+      const d = document.getElementById('delta');
+      const box = document.getElementById('box');
+      const sign = delta > 0 ? '+' : '';
+      d.textContent = `${sign}${Number(delta.toFixed(2))}s`;
+      d.className = 'delta show' + (delta < 0 ? ' minus' : '');
+      box.classList.remove('hit-minus', 'hit-plus');
+      void box.offsetWidth;
+      box.classList.add(delta < 0 ? 'hit-minus' : 'hit-plus');
+      setTimeout(() => box.classList.remove('hit-minus', 'hit-plus'), 260);
+      clearTimeout(d._t);
+      d._t = setTimeout(() => d.classList.remove('show'), 1400);
+    }
+
+    function renderClock() {
+      const sec = getEffectiveSeconds();
+      const box = document.getElementById('box');
+      const titleEl = document.getElementById('title');
+      document.getElementById('clock').textContent = TikPulse.formatTime(sec, true);
+      if (sec <= 0) {
+        box.classList.add('expired');
+        titleEl.textContent = (timerCfg.title || 'SUBATHON TIMER') + ' — TIME UP!';
+      } else {
+        box.classList.remove('expired');
+        titleEl.textContent = timerCfg.title || 'SUBATHON TIMER';
+      }
+    }
+
+    TikPulse.connect({
+      init(s) {
+        updateRules(s.config);
+        baseServerSeconds = Number(s.timer?.remainingSeconds) || 0;
+        timerLockedAtZero = Boolean(s.timer?.expired || baseServerSeconds <= 0);
+        renderClock();
+      },
+      state(s) {
+        updateRules(s.config);
+        const srvSec = Number(s.timer?.remainingSeconds) || 0;
+        if (s.timer?.expired || srvSec <= 0) {
+          timerLockedAtZero = true;
+          baseServerSeconds = 0;
+        } else if (!timerLockedAtZero) {
+          baseServerSeconds = srvSec;
+        }
+        renderClock();
+      },
+      timer(t) {
+        const srvSec = Number(t.remainingSeconds) || 0;
+        // Unlock only on manual reset or manual add from dashboard
+        if (t.reason === 'Manual Add' || (!t.reason && srvSec > 0 && t.delta === 0 && !t.running)) {
+          timerLockedAtZero = false;
+        }
+        if (t.expired || srvSec <= 0) {
+          timerLockedAtZero = true;
+          baseServerSeconds = 0;
+          renderClock();
+          return;
+        }
+        if (timerLockedAtZero) {
+          // Stay locked at 00:00.0 — ignore viewer gifts/follows after hitting zero!
+          baseServerSeconds = 0;
+          renderClock();
+          return;
+        }
+        baseServerSeconds = srvSec;
+        renderClock();
+        if (t.delta && t.delta !== 0) {
+          showDeltaBadge(t.delta);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

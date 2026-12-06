@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMAY — Clean All-in-One Broadcast HUD</title>
+  <script src="/overlay-common.js"></script>
+  <style>
+    :root {
+      --surface: rgba(15, 18, 25, 0.92);
+      --surface-2: rgba(24, 29, 40, 0.9);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --red: #f87171;
+      --gold: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: transparent !important;
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .widget {
+      position: fixed; z-index: 20; cursor: grab;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+    .widget:active { cursor: grabbing; }
+    .widget.dragging { outline: 1.5px dashed var(--accent); outline-offset: 3px; }
+
+    .w-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px; padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .w-title {
+      font-size: 10.5px; font-weight: 800; letter-spacing: 0.09em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .w-tools { display: flex; gap: 5px; }
+    .tbtn {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+      color: var(--muted); font-size: 9.5px; font-weight: 700;
+      padding: 2px 7px; border-radius: 6px; cursor: pointer;
+      opacity: 0; transition: opacity 0.15s, background 0.15s;
+    }
+    .widget:hover .tbtn { opacity: 1; }
+    .tbtn.on { color: var(--green); border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.12); }
+
+    /* Goals Widget (Top-Left) */
+    #goalsWidget { top: 16px; left: 16px; width: 290px; }
+    .goal-item { margin-bottom: 9px; }
+    .goal-item:last-child { margin-bottom: 0; }
+    .g-meta {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 11.5px; font-weight: 700; margin-bottom: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .g-label { color: #e2e8f0; }
+    .g-val { color: var(--muted); font-size: 11px; }
+    .g-val b { color: var(--text); }
+    .bar-bg { height: 6px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.3s ease; }
+    .bar-coins { background: var(--gold); }
+    .bar-likes { background: var(--accent); }
+    .bar-follows { background: var(--green); }
+
+    /* Leaderboard Widget (Top-Right) */
+    #lbWidget { top: 16px; right: 16px; width: 260px; }
+    .lb-list { display: flex; flex-direction: column; gap: 5px; }
+    .lb-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 8px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid rgba(255,255,255,0.05);
+      font-size: 11.5px;
+    }
+    .lb-rank { width: 18px; font-weight: 900; color: var(--muted); font-size: 10.5px; text-align: center; }
+    .lb-row.r1 .lb-rank { color: var(--gold); }
+    .lb-name { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lb-coins { font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; font-size: 11px; }
+    .lb-empty { font-size: 11px; color: #64748b; text-align: center; padding: 10px 0; }
+
+    /* Live Alert Banner (Center-Top) */
+    #alertBox {
+      position: fixed; top: 20px; left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 35; pointer-events: none; opacity: 0;
+      transition: opacity 0.2s ease, transform 0.22s ease;
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 18px 10px 12px; border-radius: 12px;
+      background: rgba(12, 15, 22, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      min-width: 260px; max-width: 460px;
+    }
+    #alertBox.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #alertBox.help { border-left: 3px solid var(--green); }
+    #alertBox.troll { border-left: 3px solid var(--red); }
+    #alertBox.neutral { border-left: 3px solid var(--accent); }
+    .al-ico {
+      width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+      background: rgba(255,255,255,0.06);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .al-ico svg, .al-ico img { width: 24px; height: 24px; object-fit: contain; }
+    .al-body { min-width: 0; flex: 1; }
+    .al-top { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .al-main { font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  </style>
+</head>
+<body>
+  <!-- Live Alert Toast -->
+  <div id="alertBox" class="neutral">
+    <div class="al-ico" id="alIco"></div>
+    <div class="al-body">
+      <div class="al-top" id="alTop">@viewer · Gift</div>
+      <div class="al-main" id="alMain">Action Triggered</div>
+    </div>
+  </div>
+
+  <!-- Goals Widget -->
+  <div id="goalsWidget" class="widget" data-key="goals">
+    <div class="w-head">
+      <span class="w-title">Stream Goals</span>
+      <div class="w-tools">
+        <button class="tbtn on" id="btnTts" onclick="toggleTts()">TTS ON</button>
+        <button class="tbtn on" id="btnSfx" onclick="toggleSfx()">SFX ON</button>
+      </div>
+    </div>
+    <div class="goal-item">
+      <div class="g-meta"><span class="g-label" id="lblCoins">Coin Goal</span><span class="g-val"><b id="valCoins">0</b> / <span id="tgtCoins">1000</span></span></div>
+      <div class="bar-bg"><div class="bar-fill bar-coins" id="barCoins"></div></div>
+    </div>
+    <div class="goal-item">
+      <div class="g-meta"><span class="g-label" id="lblLikes">Like Goal</span><span class="g-val"><b id="valLikes">0</b> / <span id="tgtLikes">10000</span></span></div>
+      <div class="bar-bg"><div class="bar-fill bar-likes" id="barLikes"></div></div>
+    </div>
+    <div class="goal-item">
+      <div class="g-meta"><span class="g-label" id="lblFollows">Follow Goal</span><span class="g-val"><b id="valFollows">0</b> / <span id="tgtFollows">50</span></span></div>
+      <div class="bar-bg"><div class="bar-fill bar-follows" id="barFollows"></div></div>
+    </div>
+  </div>
+
+  <!-- Top Gifters Leaderboard -->
+  <div id="lbWidget" class="widget" data-key="lb">
+    <div class="w-head">
+      <span class="w-title">Top Gifters</span>
+      <div class="w-tools">
+        <button class="tbtn" onclick="resetPositions()">Reset Pos</button>
+      </div>
+    </div>
+    <div class="lb-list" id="lbList">
+      <div class="lb-empty">Waiting for gifts...</div>
+    </div>
+  </div>
+
+  <script>
+    let ttsEnabled = localStorage.getItem('bhud_tts') !== '0';
+    let sfxEnabled = localStorage.getItem('bhud_sfx') !== '0';
+    let rules = [];
+    let alertTimer = null;
+    let _ctx = null;
+
+    function syncToggleButtons() {
+      const bt = document.getElementById('btnTts');
+      const bs = document.getElementById('btnSfx');
+      bt.textContent = ttsEnabled ? 'TTS ON' : 'TTS OFF';
+      bt.classList.toggle('on', ttsEnabled);
+      bs.textContent = sfxEnabled ? 'SFX ON' : 'SFX OFF';
+      bs.classList.toggle('on', sfxEnabled);
+    }
+    function toggleTts() {
+      ttsEnabled = !ttsEnabled;
+      try { localStorage.setItem('bhud_tts', ttsEnabled ? '1' : '0'); } catch (_) {}
+      syncToggleButtons();
+    }
+    function toggleSfx() {
+      sfxEnabled = !sfxEnabled;
+      try { localStorage.setItem('bhud_sfx', sfxEnabled ? '1' : '0'); } catch (_) {}
+      syncToggleButtons();
+    }
+    function resetPositions() {
+      try { localStorage.removeItem('bhud_pos_goals'); localStorage.removeItem('bhud_pos_lb'); } catch (_) {}
+      location.reload();
+    }
+    syncToggleButtons();
+
+    function initDrag(el) {
+      const key = 'bhud_pos_' + el.dataset.key;
+      try {
+        const s = JSON.parse(localStorage.getItem(key) || 'null');
+        if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+          el.style.left = s.x + 'px'; el.style.top = s.y + 'px'; el.style.right = 'auto';
+        }
+      } catch (_) {}
+      let drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        drag = true; el.classList.add('dragging');
+        const r = el.getBoundingClientRect();
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.right = 'auto';
+        sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        el.style.left = Math.max(4, Math.min(window.innerWidth - el.offsetWidth - 4, ox + e.clientX - sx)) + 'px';
+        el.style.top = Math.max(4, Math.min(window.innerHeight - el.offsetHeight - 4, oy + e.clientY - sy)) + 'px';
+      });
+      el.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag = false; el.classList.remove('dragging');
+        const r = el.getBoundingClientRect();
+        try { localStorage.setItem(key, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (_) {}
+      });
+    }
+    initDrag(document.getElementById('goalsWidget'));
+    initDrag(document.getElementById('lbWidget'));
+
+    function getAudioCtx() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!_ctx) _ctx = new AC();
+      if (_ctx.state === 'suspended') _ctx.resume().catch(() => {});
+      return _ctx;
+    }
+
+    function playRuleSfx(kind = 'chime') {
+      if (!sfxEnabled || kind === 'none') return;
+      try {
+        if (kind === 'chime' || kind === 'coin' || kind === 'fanfare') {
+          if (window.TikPulse && TikPulse.playSound) {
+            TikPulse.playSound(kind === 'fanfare' ? 'win' : kind === 'coin' ? 'coin' : 'gift', 0.75);
+            return;
+          }
+        }
+        const ctx = getAudioCtx(); if (!ctx) return;
+        const now = ctx.currentTime;
+        if (kind === 'explosion') {
+          const dur = 0.75;
+          const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.8);
+          const n = ctx.createBufferSource(); n.buffer = buf;
+          const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, now); f.frequency.exponentialRampToValueAtTime(85, now + dur);
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.75, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          n.connect(f); f.connect(g); g.connect(ctx.destination); n.start(now);
+        } else if (kind === 'siren') {
+          const osc = ctx.createOscillator(); const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(560, now); osc.frequency.linearRampToValueAtTime(940, now + 0.22);
+          osc.frequency.linearRampToValueAtTime(560, now + 0.44); osc.frequency.linearRampToValueAtTime(940, now + 0.66);
+          g.gain.setValueAtTime(0.35, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+          osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.75);
+        } else if (kind === 'thud') {
+          const osc = ctx.createOscillator(); const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(130, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+          g.gain.setValueAtTime(0.55, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now + 0.22);
+        }
+      } catch (_) {}
+    }
+
+    function speakTts(text) {
+      if (!ttsEnabled || !text || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text).slice(0, 140));
+        u.rate = 1.05;
+        u.volume = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+
+    function showAlert(topText, mainText, giftName, side = 'neutral') {
+      const box = document.getElementById('alertBox');
+      box.className = 'show ' + side;
+      document.getElementById('alIco').innerHTML = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(giftName || 'Rose') : '';
+      document.getElementById('alTop').textContent = topText;
+      document.getElementById('alMain').textContent = mainText;
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => box.classList.remove('show'), 3200);
+    }
+
+    function renderState(s) {
+      if (!s) return;
+      const cfg = s.config || {};
+      if (Array.isArray(cfg.giftActions)) rules = cfg.giftActions;
+
+      const g = cfg.goals || {};
+      const cTgt = Math.max(1, Number(g.coins?.target) || 1000);
+      const lTgt = Math.max(1, Number(g.likes?.target) || 10000);
+      const fTgt = Math.max(1, Number(g.follows?.target) || 50);
+      const cVal = Number(s.totalCoins) || 0;
+      const lVal = Number(s.totalLikes) || 0;
+      const fVal = Number(s.totalFollows) || 0;
+
+      document.getElementById('lblCoins').textContent = g.coins?.label || 'Coin Goal';
+      document.getElementById('lblLikes').textContent = g.likes?.label || 'Like Goal';
+      document.getElementById('lblFollows').textContent = g.follows?.label || 'Follow Goal';
+      document.getElementById('valCoins').textContent = cVal.toLocaleString();
+      document.getElementById('tgtCoins').textContent = cTgt.toLocaleString();
+      document.getElementById('valLikes').textContent = lVal.toLocaleString();
+      document.getElementById('tgtLikes').textContent = lTgt.toLocaleString();
+      document.getElementById('valFollows').textContent = fVal.toLocaleString();
+      document.getElementById('tgtFollows').textContent = fTgt.toLocaleString();
+      document.getElementById('barCoins').style.width = Math.min(100, (cVal / cTgt) * 100) + '%';
+      document.getElementById('barLikes').style.width = Math.min(100, (lVal / lTgt) * 100) + '%';
+      document.getElementById('barFollows').style.width = Math.min(100, (fVal / fTgt) * 100) + '%';
+
+      const gifters = Object.values(s.gifters || {})
+        .sort((a, b) => (Number(b.coins) || 0) - (Number(a.coins) || 0))
+        .slice(0, 5);
+      const lbEl = document.getElementById('lbList');
+      if (!gifters.length) {
+        lbEl.innerHTML = '<div class="lb-empty">Waiting for gifts...</div>';
+      } else {
+        lbEl.innerHTML = gifters.map((u, idx) => `
+          <div class="lb-row ${idx === 0 ? 'r1' : ''}">
+            <span class="lb-rank">#${idx + 1}</span>
+            <span class="lb-name">${TikPulse.escapeHtml(u.nickname || u.username || 'Viewer')}</span>
+            <span class="lb-coins">${Number(u.coins || 0).toLocaleString()}c</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    if (window.TikPulse && TikPulse.connect) {
+      TikPulse.connect({
+        init: renderState,
+        state: renderState,
+        follow(d) {
+          const user = d?.nickname || d?.username || 'New Follower';
+          showAlert('NEW FOLLOWER', `@${String(user).replace(/^@/, '')} followed!`, 'Heart Me', 'help');
+          playRuleSfx('chime');
+        },
+        gift(d) {
+          if (!d) return;
+          const user = d.nickname || d.uniqueId || d.username || 'Viewer';
+          const gName = String(d.giftName || d.name || 'Gift').trim();
+          const count = Math.max(1, Number(d.repeatCount || 1));
+          const coins = Number(d.diamondCount || d.coins || 1) * count;
+          const match = rules.find(r => r.enabled !== false && String(r.giftName || '').trim().toLowerCase() === gName.toLowerCase());
+
+          const side = match?.side === 'troll' ? 'troll' : match?.side === 'help' ? 'help' : 'neutral';
+          const label = match?.actionLabel || `${gName}${count > 1 ? ' x' + count : ''} (${coins}c)`;
+          const sfx = match?.sound || (coins >= 299 ? (side === 'troll' ? 'siren' : 'explosion') : coins >= 30 ? 'fanfare' : 'coin');
+
+          showAlert(`@${String(user).replace(/^@/, '')} · ${gName}${count > 1 ? ' x' + count : ''}`, label, gName, side);
+          if (sfxEnabled && match?.customSoundUrl) {
+            try { const a = new Audio(match.customSoundUrl); a.volume = 0.85; a.play().catch(() => playRuleSfx(sfx)); } catch (_) { playRuleSfx(sfx); }
+          } else {
+            playRuleSfx(sfx);
+          }
+
+          const tpl = match?.ttsText || (coins >= 10 ? 'Thank you {user} for the {gift}!' : '');
+          if (tpl) {
+            speakTts(tpl.replace(/\{user\}/gi, user).replace(/\{gift\}/gi, gName).replace(/\{coins\}/gi, String(coins)));
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

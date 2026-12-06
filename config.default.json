@@ -1,0 +1,268 @@
+{
+  "port": 3333,
+  "win": {
+    "title": "WIN GOAL",
+    "target": 30,
+    "mode": "random",
+    "joinDelta": 1,
+    "checkinDelta": 1,
+    "heartMeDelta": 5,
+    "giftDelta": 1,
+    "followDelta": -1
+  },
+  "tiktokUsername": "rondavidln",
+  "tts": {
+    "enabled": true,
+    "readChat": false,
+    "readGifts": true,
+    "readFollows": false,
+    "rate": 1.05,
+    "pitch": 1,
+    "volume": 0.9
+  },
+  "sounds": {
+    "enabled": true,
+    "volume": 0.8
+  },
+  "jar": {
+    "capacity": 500,
+    "title": "ZOMBIE JAR",
+    "theme": "neon"
+  },
+  "timer": {
+    "initialSeconds": 7200,
+    "secondsPerCoin": 20,
+    "secondsPerFollow": 120,
+    "secondsPerTap": -0.5,
+    "title": "Timer",
+    "tapOffset": 0
+  },
+  "goals": {
+    "coins": {
+      "label": "Coin Goal",
+      "target": 5000,
+      "autoCommand": "",
+      "current": 70031
+    },
+    "likes": {
+      "label": "Like Goal",
+      "target": 5000,
+      "current": 2
+    },
+    "follows": {
+      "label": "Follower Goal",
+      "target": 50,
+      "current": 0
+    }
+  },
+  "wheel": {
+    "triggerGift": "",
+    "minCoins": 1,
+    "slices": [
+      {
+        "label": "Helicopter + Military Horde",
+        "color": "#991b1b",
+        "action": "pz_helicopter"
+      },
+      {
+        "label": "Strip Armor & Clothes!",
+        "color": "#db2777",
+        "action": "pz_strip"
+      },
+      {
+        "label": "Drop Equipped Weapon!",
+        "color": "#e11d48",
+        "action": "pz_disarm"
+      },
+      {
+        "label": "100% Drunk Vision!",
+        "color": "#d97706",
+        "action": "pz_drunk"
+      },
+      {
+        "label": "16x Spiffo Mascot Horde",
+        "color": "#ea580c",
+        "action": "pz_spiffo"
+      },
+      {
+        "label": "Drop Katana + Magnum",
+        "color": "#16a34a",
+        "action": "pz_katana"
+      },
+      {
+        "label": "Military Armor + Backpack",
+        "color": "#0284c7",
+        "action": "pz_armor"
+      },
+      {
+        "label": "☢️ NUKE All Zombies + Heal",
+        "color": "#9333ea",
+        "action": "pz_nuke"
+      }
+    ]
+  },
+  "giftActions": [
+    {
+      "emoji": "🌹",
+      "giftName": "Rose",
+      "coins": 1,
+      "actionLabel": "🧟 Spawn 3x Zombies",
+      "command": "pz_walker"
+    },
+    {
+      "emoji": "🎮",
+      "giftName": "GG",
+      "coins": 1,
+      "actionLabel": "🚨 Crawlers + House Alarm",
+      "command": "pz_crawler"
+    },
+    {
+      "emoji": "🍺",
+      "giftName": "TikTok",
+      "coins": 1,
+      "actionLabel": "🤡 100% Drunk Vision + Panic",
+      "command": "pz_drunk"
+    },
+    {
+      "emoji": "❤️",
+      "giftName": "Finger Heart",
+      "coins": 5,
+      "actionLabel": "🚓 Armored Police Horde",
+      "command": "pz_sprinter"
+    },
+    {
+      "emoji": "🌺",
+      "giftName": "Rosa",
+      "coins": 10,
+      "actionLabel": "🤡 Disarm My Weapon + Tired",
+      "command": "pz_disarm"
+    },
+    {
+      "emoji": "🍩",
+      "giftName": "Doughnut",
+      "coins": 30,
+      "actionLabel": "🚒 10x Firefighter Horde",
+      "command": "pz_horde"
+    },
+    {
+      "emoji": "👗",
+      "giftName": "Hand Hearts",
+      "coins": 100,
+      "actionLabel": "🤡 Strip My Armor & Clothes",
+      "command": "pz_strip"
+    },
+    {
+      "emoji": "🦊",
+      "giftName": "Sunglasses",
+      "coins": 199,
+      "actionLabel": "🦊 16x Spiffo Mascot Horde",
+      "command": "pz_spiffo"
+    },
+    {
+      "emoji": "🌌",
+      "giftName": "Galaxy",
+      "coins": 1000,
+      "actionLabel": "🚁 Helicopter + 20x Military",
+      "command": "pz_helicopter"
+    },
+    {
+      "emoji": "🦁",
+      "giftName": "Lion",
+      "coins": 29999,
+      "actionLabel": "☠️ 40x Boss Horde Apocalypse",
+      "command": "pz_apocalypse"
+    },
+    {
+      "emoji": "🍦",
+      "giftName": "Ice Cream Cone",
+      "coins": 1,
+      "actionLabel": "⚔️ Give Katana + .44 Magnum",
+      "command": "pz_katana"
+    },
+    {
+      "emoji": "🧡",
+      "giftName": "Heart Me",
+      "coins": 1,
+      "actionLabel": "🍔 Burger Feast + Stamina",
+      "command": "pz_feast"
+    },
+    {
+      "emoji": "⚒️",
+      "giftName": "Love-you",
+      "coins": 25,
+      "actionLabel": "⚒️ Fire Axe + Sledge + Molotov",
+      "command": "pz_axe"
+    },
+    {
+      "emoji": "🎩",
+      "giftName": "Cap",
+      "coins": 99,
+      "actionLabel": "🛡️ Military Armor + Backpack",
+      "command": "pz_armor"
+    },
+    {
+      "emoji": "🕊️",
+      "giftName": "Paper Crane",
+      "coins": 99,
+      "actionLabel": "💥 Give Shotgun + Full Heal",
+      "command": "pz_shotgun"
+    },
+    {
+      "emoji": "🐶",
+      "giftName": "Corgi",
+      "coins": 299,
+      "actionLabel": "🔥 Give M16 + Katana + Cure",
+      "command": "pz_m16"
+    },
+    {
+      "emoji": "☢️",
+      "giftName": "Money Gun",
+      "coins": 500,
+      "actionLabel": "☢️ NUKE All Zombies + Heal",
+      "command": "pz_nuke"
+    }
+  ],
+  "gameBridge": {
+    "enabled": true,
+    "queueDir": ""
+  },
+  "macros": {
+    "armed": false,
+    "targetWindow": "Active Window"
+  },
+  "giftBoardPlus": {
+    "orientation": "vertical",
+    "textPos": "right",
+    "showName": false,
+    "items": [
+      { "giftName": "Rose", "emoji": "🌹", "value": "+100", "enabled": true },
+      { "giftName": "Finger Heart", "emoji": "❤️", "value": "+250", "enabled": true },
+      { "giftName": "Heart Gaze", "emoji": "💙", "value": "+500", "enabled": true },
+      { "giftName": "Perfume", "emoji": "💎", "value": "+1000", "enabled": true }
+    ]
+  },
+  "giftBoardMinus": {
+    "orientation": "vertical",
+    "textPos": "left",
+    "showName": false,
+    "items": [
+      { "giftName": "LIVE FEST 26", "emoji": "🎵", "value": "-100", "enabled": true },
+      { "giftName": "Overreact", "emoji": "😜", "value": "-250", "enabled": true },
+      { "giftName": "Rosa", "emoji": "🌺", "value": "-500", "enabled": true },
+      { "giftName": "Rage Mode", "emoji": "🔥", "value": "-1000", "enabled": true }
+    ]
+  },
+  "statsResetAt": 1795934063662,
+  "overlayAudio": {
+    "timer": {
+      "enabled": true,
+      "preset": "coin",
+      "volume": 0.8
+    },
+    "win": {
+      "enabled": true,
+      "preset": "coin",
+      "volume": 0.8
+    }
+  }
+}

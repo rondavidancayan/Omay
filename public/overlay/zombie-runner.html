@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMAY — Zombie Runner Interactive Game</title>
+  <script src="/overlay-common.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #229eff;
+      font-family: 'Segoe UI', 'Arial Black', system-ui, sans-serif;
+      color: #ffffff;
+      user-select: none;
+    }
+    #gameCanvas {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      display: block;
+    }
+
+    /* ── Clean Arcade Top HUD (No bulky black boxes!) ───────── */
+    .arcade-text {
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow:
+        -2px -2px 0 #0f172a,  2px -2px 0 #0f172a,
+        -2px  2px 0 #0f172a,  2px  2px 0 #0f172a,
+         0px  3px 6px rgba(0, 0, 0, 0.55);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #topLeftHud {
+      position: fixed; top: 14px; left: 18px; z-index: 20;
+      display: flex; flex-direction: column; gap: 6px;
+      cursor: grab;
+    }
+    .stat-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 22px; line-height: 1;
+    }
+    .stat-row svg { width: 28px; height: 28px; flex-shrink: 0; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45)); }
+    .stat-unit { font-size: 13px; color: #e2e8f0; margin-left: 2px; }
+
+    #topCenterHud {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+      display: flex; align-items: center; gap: 12px;
+      cursor: grab;
+    }
+    .prog-wrap {
+      position: relative;
+      width: min(38vw, 380px);
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2.5px solid #0f172a;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35), inset 0 2px 4px rgba(0,0,0,0.4);
+    }
+    .prog-fill {
+      height: 100%; width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #a3f757 0%, #52d11b 55%, #2f9e0a 100%);
+      transition: width 0.08s linear;
+    }
+    .prog-marker {
+      position: absolute; top: 50%; left: 0%;
+      transform: translate(-50%, -50%);
+      width: 26px; height: 26px;
+      transition: left 0.08s linear;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5));
+    }
+    .prog-dist {
+      font-size: 20px; white-space: nowrap;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .prog-dist span { font-size: 15px; color: #e2e8f0; }
+
+    #topRightHud {
+      position: fixed; top: 14px; right: 20px; z-index: 20;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+      cursor: grab;
+    }
+    .trophy-row {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 24px;
+    }
+    .trophy-row svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.45)); }
+    #activeBadges {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+    }
+    .veh-badge {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 2px solid #38bdf8;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.04em;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      animation: popIn 0.2s cubic-bezier(0.2, 1.3, 0.3, 1);
+    }
+    .veh-badge.back { border-color: #f43f5e; color: #fecdd3; }
+    @keyframes popIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    /* Center Arcade Headline Banner (like "REACH THE FINISH...") */
+    #centerHeadline {
+      position: fixed; top: 76px; left: 50%;
+      transform: translateX(-50%) skewX(-6deg) scale(0.92);
+      z-index: 22; pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.22s, transform 0.22s cubic-bezier(0.2, 1.25, 0.3, 1);
+      font-size: clamp(28px, 4.4vw, 54px);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #fef9c3;
+      text-shadow:
+        -3px -3px 0 #0f172a,  3px -3px 0 #0f172a,
+        -3px  3px 0 #0f172a,  3px  3px 0 #0f172a,
+         0px  6px 0 #0f172a,  0px 10px 22px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
+    }
+    #centerHeadline.show { opacity: 1; transform: translateX(-50%) skewX(-6deg) scale(1); }
+    #centerHeadline.back { color: #fda4af; }
+    #centerHeadline.win  { color: #fde047; }
+
+    /* Gift Trigger Callout Card (Clean compact card under headline) */
+    #giftCard {
+      position: fixed; top: 146px; left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 23; pointer-events: none;
+      opacity: 0; transition: opacity 0.18s, transform 0.18s;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 2.5px solid #38bdf8;
+      border-radius: 12px;
+      padding: 7px 16px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+      backdrop-filter: blur(8px);
+    }
+    #giftCard.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #giftCard.back { border-color: #f43f5e; }
+    .gc-ico { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+    .gc-ico svg, .gc-ico img { width: 24px; height: 24px; }
+    .gc-body { display: flex; flex-direction: column; line-height: 1.15; }
+    .gc-top { font-size: 14px; font-weight: 900; color: #ffffff; letter-spacing: 0.03em; }
+    .gc-sub { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #38bdf8; }
+    #giftCard.back .gc-sub { color: #fb7185; }
+
+    /* Victory Overlay Button */
+    #victoryAction {
+      position: fixed; top: 155px; left: 50%; transform: translateX(-50%);
+      z-index: 30; display: none;
+    }
+    #victoryAction.show { display: block; }
+    .next-btn {
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      border: 3px solid #0f172a;
+      border-radius: 12px;
+      padding: 10px 26px;
+      font-size: 16px; font-weight: 900; color: #fff;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #0f172a, 0 10px 24px rgba(0,0,0,0.45);
+    }
+    .next-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #0f172a; }
+
+    /* Compact Sleek Movable Bottom Gift Strip (Lives in underground soil area!) */
+    #botHud {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      z-index: 20; cursor: grab;
+      width: min(96vw, 980px);
+      display: flex; align-items: center; justify-content: center;
+      flex-wrap: wrap; gap: 6px;
+    }
+    .gift-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      border-radius: 999px;
+      padding: 4px 10px 4px 7px;
+      font-size: 11.5px; font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+      transition: transform 0.14s, background 0.14s;
+    }
+    .gift-pill.back { border-color: rgba(244, 63, 94, 0.65); }
+    .gift-pill.flash { transform: scale(1.12); background: rgba(56, 189, 248, 0.45); }
+    .gift-pill.back.flash { background: rgba(244, 63, 94, 0.48); }
+    .gp-ico { width: 17px; height: 17px; display: flex; align-items: center; }
+    .gp-ico svg, .gp-ico img { width: 17px; height: 17px; }
+    .gp-name { color: #f8fafc; }
+    .gp-c { color: #facc15; font-size: 10.5px; }
+    .gp-veh { color: #94a3b8; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .gp-amt { color: #4ade80; font-variant-numeric: tabular-nums; }
+    .gift-pill.back .gp-amt { color: #fb7185; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top-Left Arcade Stats (Coins, Horde, Speed m/s) -->
+  <div id="topLeftHud" data-key="tl">
+    <div class="stat-row arcade-text">
+      <svg viewBox="0 0 32 32"><defs><radialGradient id="cg" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/></radialGradient></defs><circle cx="16" cy="16" r="13" fill="url(#cg)" stroke="#0f172a" stroke-width="2.5"/><circle cx="16" cy="16" r="9" fill="none" stroke="#fef9c3" stroke-width="1.5" stroke-opacity="0.7"/><text x="16" y="21" text-anchor="middle" font-size="13" font-weight="900" fill="#78350f">C</text></svg>
+      <span id="statCoins">0</span>
+    </div>
+    <div class="stat-row arcade-text">
+      <svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="7" fill="#76e030" stroke="#0f172a" stroke-width="2.5"/><circle cx="13" cy="14" r="4.2" fill="#fff" stroke="#0f172a" stroke-width="1.8"/><circle cx="22" cy="14" r="3.4" fill="#fff" stroke="#0f172a" stroke-width="1.8"/><circle cx="14.2" cy="14" r="1.5" fill="#0f172a"/><circle cx="22.8" cy="14" r="1.3" fill="#0f172a"/><rect x="11" y="20" width="11" height="4" rx="2" fill="#7f1d1d"/></svg>
+      <span id="statHorde">22</span>
+    </div>
+    <div class="stat-row arcade-text">
+      <svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/><path d="M8 21 A9 9 0 1 1 24 21" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/><line x1="16" y1="17" x2="23" y2="11" stroke="#f43f5e" stroke-width="2.8" stroke-linecap="round"/><circle cx="16" cy="17" r="2.5" fill="#fff"/></svg>
+      <span><span id="statSpeed">38</span><span class="stat-unit">m/s</span></span>
+    </div>
+  </div>
+
+  <!-- Top-Center Progress Bar + Mini Zombie Marker + Flag -->
+  <div id="topCenterHud" data-key="tc">
+    <div class="prog-wrap">
+      <div id="progFill" class="prog-fill"></div>
+      <svg id="progMarker" class="prog-marker" viewBox="0 0 32 32">
+        <rect x="4" y="6" width="24" height="20" rx="7" fill="#76e030" stroke="#0f172a" stroke-width="2.5"/>
+        <circle cx="13" cy="14" r="4.2" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
+        <circle cx="22" cy="14" r="3.4" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
+        <circle cx="14.2" cy="14" r="1.5" fill="#0f172a"/>
+        <circle cx="22.8" cy="14" r="1.3" fill="#0f172a"/>
+      </svg>
+    </div>
+    <div class="prog-dist arcade-text">
+      <svg width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="2" width="2.5" height="20" fill="#e2e8f0" stroke="#0f172a" stroke-width="1"/><rect x="5.5" y="3" width="4.5" height="4.5" fill="#fff"/><rect x="10" y="3" width="4.5" height="4.5" fill="#0f172a"/><rect x="14.5" y="3" width="4.5" height="4.5" fill="#fff"/><rect x="5.5" y="7.5" width="4.5" height="4.5" fill="#0f172a"/><rect x="10" y="7.5" width="4.5" height="4.5" fill="#fff"/><rect x="14.5" y="7.5" width="4.5" height="4.5" fill="#0f172a"/></svg>
+      <b id="hudDist">0</b><span>/ <span id="hudGoal">1,000 m</span></span>
+    </div>
+  </div>
+
+  <!-- Top-Right Trophy Wins + Active Vehicle Queue -->
+  <div id="topRightHud" data-key="tr">
+    <div class="trophy-row arcade-text">
+      <svg viewBox="0 0 32 32"><path d="M9 5h14v8c0 4.5-3.2 7.5-7 7.5S9 17.5 9 13V5z" fill="#facc15" stroke="#0f172a" stroke-width="2.2"/><path d="M9 8H5c0 4 2 6 4 6M23 8h4c0 4-2 6-4 6" fill="none" stroke="#f59e0b" stroke-width="2.5"/><rect x="14" y="20" width="4" height="5" fill="#d97706" stroke="#0f172a" stroke-width="1.5"/><rect x="10" y="25" width="12" height="3.5" rx="1.5" fill="#facc15" stroke="#0f172a" stroke-width="1.8"/></svg>
+      <span><b id="hudWins">0</b> / <span id="hudWinGoal">5</span></span>
+    </div>
+    <div id="activeBadges"></div>
+  </div>
+
+  <!-- Center Arcade Headline & Gift Card -->
+  <div id="centerHeadline">REACH THE FINISH...</div>
+  <div id="giftCard">
+    <div id="gcIco" class="gc-ico"></div>
+    <div class="gc-body">
+      <div id="gcTop" class="gc-top">@viewer → SPORTS CAR</div>
+      <div id="gcSub" class="gc-sub">BOOST · +60M TOWARD FINISH</div>
+    </div>
+  </div>
+  <div id="victoryAction">
+    <button class="next-btn" onclick="startNextRound()">Next Round</button>
+  </div>
+
+  <!-- Compact Movable Bottom Gift Strip (Sits neatly in the dark earth strip) -->
+  <div id="botHud" data-key="bot"></div>
+
+  <script>
+    // ── Original Vehicle & Gift Config ────────────────────────────────────────
+    const DEFAULT_GIFTS = [
+      { name: 'Rose',         coins: 1,    dir: 'forward', vehicle: 'sportscar', amount: 60 },
+      { name: 'Finger Heart', coins: 5,    dir: 'forward', vehicle: 'bike',      amount: 120 },
+      { name: 'Perfume',      coins: 20,   dir: 'forward', vehicle: 'monster',   amount: 240 },
+      { name: 'Corgi',        coins: 299,  dir: 'forward', vehicle: 'hypercar',  amount: 500 },
+      { name: 'GG',           coins: 1,    dir: 'back',    vehicle: 'suv',       amount: 60 },
+      { name: 'Rosa',         coins: 10,   dir: 'back',    vehicle: 'bus',       amount: 160 },
+      { name: 'Doughnut',     coins: 30,   dir: 'back',    vehicle: 'bulldozer', amount: 280 },
+      { name: 'Galaxy',       coins: 1000, dir: 'back',    vehicle: 'tank',      amount: 600 }
+    ];
+
+    const VEHICLE_LABELS = {
+      sportscar: 'SPORTS CAR', car: 'SPORTS CAR',
+      bike: 'NITRO BIKE',
+      monster: 'MONSTER TRUCK', truck: 'MONSTER TRUCK',
+      hypercar: 'HYPERCAR',
+      suv: 'ARMORED SUV',
+      bus: 'METRO BUS',
+      bulldozer: 'HEAVY DOZER',
+      tank: 'SIEGE TANK'
+    };
+
+    let cfg = {
+      title: 'REACH THE FINISH...',
+      goal: 1000,
+      winGoal: 5,
+      soundEnabled: true,
+      showLegend: true,
+      autoRestart: false,
+      gifts: DEFAULT_GIFTS
+    };
+
+    // ── Live Game State ───────────────────────────────────────────────────────
+    let distance = 0;
+    let targetDistance = 0;
+    let wins = 0;
+    let totalCoins = 0;
+    let stoppedAtGoal = false;
+    let victoryTimer = null;
+    let worldScroll = 0;
+    let currentSpeedMs = 32;
+    let shakeTime = 0, shakeMag = 0;
+    let recoilTimer = 0, boostTimer = 0;
+    let lastTime = performance.now(), elapsed = 0;
+
+    const vehicles = [];
+    const particles = [];
+    const popups = [];
+    const confetti = [];
+    const clouds = Array.from({ length: 8 }, (_, i) => ({
+      x: i * 260 + (i * 47) % 90,
+      y: 38 + (i * 31) % 105,
+      s: 0.7 + (i % 4) * 0.28,
+      spd: 8 + (i % 3) * 5
+    }));
+
+    // Dense pack of 22 glossy Zombie Tsunami–style runners (tight swarm like the video!)
+    const HAIR_STYLES = ['none', 'spiky', 'dreads', 'mohawk', 'curly', 'none', 'spiky'];
+    const SHIRT_COLORS = ['#4c1d95', '#831843', '#1e3a8a', '#374151', '#7c2d12', '#14532d', '#581c87'];
+    const HORDE = Array.from({ length: 22 }, (_, i) => {
+      const col = i % 7;
+      const row = Math.floor(i / 7);
+      return {
+        ox: -165 + col * 30 + (row * 11) + ((i * 17) % 12 - 6),
+        oy: -10 + row * 11 + ((i * 13) % 7 - 3),
+        scale: 0.78 + (row * 0.08) + ((i % 3) * 0.04),
+        phase: (i * 0.85) % (Math.PI * 2),
+        hair: HAIR_STYLES[i % HAIR_STYLES.length],
+        shirt: SHIRT_COLORS[i % SHIRT_COLORS.length],
+        eyeShift: (i % 3) - 1
+      };
+    }).sort((a, b) => a.oy - b.oy);
+
+    // ── Pre-rendered High-Detail Painted City Panorama & Earth Texture ────────
+    // Building a richly shaded 2400px seamless European + Modern daylight skyline!
+    const CITY_W = 2400, CITY_H = 420;
+    const cityCanvas = document.createElement('canvas');
+    cityCanvas.width = CITY_W; cityCanvas.height = CITY_H;
+    const cctx = cityCanvas.getContext('2d');
+
+    function buildPaintedCity() {
+      cctx.clearRect(0, 0, CITY_W, CITY_H);
+
+      // 1. Distant hazy sunlit skyline silhouette (atmospheric depth)
+      let dx = 0;
+      for (let i = 0; i < 34; i++) {
+        const w = 55 + ((i * 37) % 68);
+        const h = 110 + ((i * 61) % 160);
+        const grad = cctx.createLinearGradient(0, CITY_H - h, 0, CITY_H);
+        grad.addColorStop(0, '#93c5fd');
+        grad.addColorStop(1, '#64748b');
+        cctx.fillStyle = grad;
+        cctx.fillRect(dx, CITY_H - h, w, h);
+        // Soft sunlit glass bands
+        cctx.fillStyle = 'rgba(255,255,255,0.22)';
+        for (let wy = CITY_H - h + 10; wy < CITY_H - 18; wy += 12) {
+          cctx.fillRect(dx + 6, wy, w - 12, 4);
+        }
+        dx += w + 8;
+      }
+
+      // 2. Foreground Parisian / Modern Architectural Facades (Richly shaded!)
+      const facades = [
+        { type: 'haussmann', w: 230, h: 255, tone: '#ede5d5', roof: '#334155' },
+        { type: 'opera',     w: 270, h: 235, tone: '#e6dcc8', roof: '#15803d', dome: true },
+        { type: 'haussmann', w: 220, h: 265, tone: '#f0e9db', roof: '#273549' },
+        { type: 'glass',     w: 195, h: 325, tone: '#bae6fd', roof: '#0284c7' },
+        { type: 'trees',     w: 160, h: 125 },
+        { type: 'haussmann', w: 245, h: 250, tone: '#e7dec9', roof: '#334155' },
+        { type: 'opera',     w: 260, h: 240, tone: '#efe8d8', roof: '#0f766e', dome: true },
+        { type: 'glass',     w: 210, h: 345, tone: '#e0f2fe', roof: '#0369a1' },
+        { type: 'haussmann', w: 235, h: 260, tone: '#e9e0ce', roof: '#1e293b' },
+        { type: 'trees',     w: 150, h: 130 },
+        { type: 'haussmann', w: 225, h: 250, tone: '#f2ece0', roof: '#334155' }
+      ];
+
+      let fx = 0;
+      for (const f of facades) {
+        if (f.type === 'trees') {
+          // Lush park foliage clusters
+          for (let t = 0; t < 5; t++) {
+            const tx = fx + 20 + t * 30;
+            const tr = 28 + (t % 3) * 10;
+            const tg = cctx.createRadialGradient(tx - 6, CITY_H - 55, 6, tx, CITY_H - 42, tr + 10);
+            tg.addColorStop(0, '#86efac');
+            tg.addColorStop(0.55, '#22c55e');
+            tg.addColorStop(1, '#14532d');
+            cctx.fillStyle = tg;
+            cctx.beginPath(); cctx.arc(tx, CITY_H - 45 - (t % 2) * 16, tr, 0, Math.PI * 2); cctx.fill();
+          }
+          fx += f.w;
+          continue;
+        }
+
+        const bx = fx, by = CITY_H - f.h;
+
+        if (f.type === 'glass') {
+          // Modern Sunlit Glass Skyscraper
+          const gg = cctx.createLinearGradient(bx, by, bx + f.w, by);
+          gg.addColorStop(0, '#f8fafc');
+          gg.addColorStop(0.35, '#bae6fd');
+          gg.addColorStop(0.75, '#7dd3fc');
+          gg.addColorStop(1, '#38bdf8');
+          cctx.fillStyle = gg;
+          cctx.fillRect(bx, by, f.w, f.h);
+          // Glass reflections & mullions
+          cctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+          cctx.lineWidth = 2;
+          cctx.strokeRect(bx, by, f.w, f.h);
+          for (let wy = by + 18; wy < CITY_H; wy += 24) {
+            cctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+            cctx.fillRect(bx + 2, wy, f.w - 4, 12);
+          }
+          for (let wx = bx + 24; wx < bx + f.w - 10; wx += 28) {
+            cctx.fillStyle = 'rgba(255,255,255,0.45)';
+            cctx.fillRect(wx, by, 3, f.h);
+          }
+        } else {
+          // Painted Parisian Haussmann / Opera Stone Building
+          const roofH = f.dome ? 26 : 58;
+          const bodyY = by + roofH;
+          const bodyH = f.h - roofH;
+
+          // Green Copper Dome + Golden Winged Statues (Opera style!)
+          if (f.dome) {
+            const dg = cctx.createRadialGradient(bx + f.w * 0.45, by - 10, 10, bx + f.w * 0.5, by + 15, 70);
+            dg.addColorStop(0, '#5eead4');
+            dg.addColorStop(0.55, '#0f766e');
+            dg.addColorStop(1, '#115e59');
+            cctx.fillStyle = dg;
+            cctx.beginPath();
+            cctx.arc(bx + f.w * 0.5, by + 26, 62, Math.PI, 0);
+            cctx.fill();
+            cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 2; cctx.stroke();
+            // Gold rooftop statues
+            [bx + 28, bx + f.w - 28].forEach(sx => {
+              cctx.fillStyle = '#facc15';
+              cctx.beginPath();
+              cctx.moveTo(sx, by + 22); cctx.lineTo(sx - 12, by - 14); cctx.lineTo(sx - 2, by + 2);
+              cctx.lineTo(sx + 10, by - 16); cctx.lineTo(sx + 8, by + 22);
+              cctx.closePath(); cctx.fill();
+            });
+          } else {
+            // Sloped Slate Mansard Roof with Sunlit Highlight & Dormers
+            const rg = cctx.createLinearGradient(bx, by, bx, bodyY);
+            rg.addColorStop(0, '#64748b');
+            rg.addColorStop(0.4, f.roof);
+            rg.addColorStop(1, '#0f172a');
+            cctx.fillStyle = rg;
+            cctx.beginPath();
+            cctx.moveTo(bx + 18, by);
+            cctx.lineTo(bx + f.w - 18, by);
+            cctx.lineTo(bx + f.w + 4, bodyY);
+            cctx.lineTo(bx - 4, bodyY);
+            cctx.closePath();
+            cctx.fill();
+            cctx.strokeStyle = '#0f172a'; cctx.lineWidth = 2; cctx.stroke();
+
+            // Dormer windows on roof
+            const dCols = Math.floor((f.w - 40) / 48);
+            for (let d = 0; d < dCols; d++) {
+              const dxw = bx + 26 + d * 48;
+              cctx.fillStyle = '#e2e8f0';
+              cctx.fillRect(dxw, by + 16, 22, 32);
+              cctx.fillStyle = '#1e293b';
+              cctx.fillRect(dxw + 4, by + 21, 14, 24);
+            }
+          }
+
+          // Textured Cream Stone Facade with Left-to-Right Sunlight Gradient
+          const sg = cctx.createLinearGradient(bx, bodyY, bx + f.w, bodyY);
+          sg.addColorStop(0, '#ffffff');
+          sg.addColorStop(0.2, f.tone);
+          sg.addColorStop(0.82, '#d6cbb5');
+          sg.addColorStop(1, '#a89d88');
+          cctx.fillStyle = sg;
+          cctx.fillRect(bx, bodyY, f.w, bodyH);
+          cctx.strokeStyle = 'rgba(15,23,42,0.45)'; cctx.lineWidth = 2;
+          cctx.strokeRect(bx, bodyY, f.w, bodyH);
+
+          // Horizontal stone cornices & wrought-iron balconies
+          const rows = 4;
+          const rowH = bodyH / rows;
+          const cols = Math.max(3, Math.floor((f.w - 28) / 40));
+          const colW = (f.w - 24) / cols;
+
+          for (let r = 0; r < rows; r++) {
+            const ry = bodyY + r * rowH;
+            // Cornice shadow line
+            cctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+            cctx.fillRect(bx, ry, f.w, 4);
+            cctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+            cctx.fillRect(bx, ry - 2, f.w, 2);
+
+            for (let c = 0; c < cols; c++) {
+              const wx = bx + 16 + c * colW;
+              const wy = ry + 10;
+              const ww = Math.min(24, colW - 12);
+              const wh = rowH - 16;
+
+              // Window recess & reflective dark glass
+              cctx.fillStyle = '#1e293b';
+              if (r === rows - 1 || f.dome) {
+                cctx.beginPath();
+                cctx.arc(wx + ww / 2, wy + ww / 2, ww / 2, Math.PI, 0);
+                cctx.lineTo(wx + ww, wy + wh);
+                cctx.lineTo(wx, wy + wh);
+                cctx.closePath();
+                cctx.fill();
+              } else {
+                cctx.fillRect(wx, wy, ww, wh);
+              }
+              // Sky reflection highlight inside glass
+              cctx.fillStyle = 'rgba(125, 211, 252, 0.32)';
+              cctx.fillRect(wx + 2, wy + 3, ww * 0.45, wh - 6);
+              // Wrought iron mini balcony rail
+              cctx.fillStyle = '#0f172a';
+              cctx.fillRect(wx - 2, wy + wh - 7, ww + 4, 2);
+              for (let bxr = wx; bxr <= wx + ww; bxr += 5) {
+                cctx.fillRect(bxr, wy + wh - 7, 1.5, 7);
+              }
+            }
+          }
+        }
+        fx += f.w + 4;
+      }
+    }
+    buildPaintedCity();
+
+    // ── Procedural Web Audio SFX ──────────────────────────────────────────────
+    let audioCtx = null;
+    function playSfx(type) {
+      if (!cfg.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const now = audioCtx.currentTime;
+        if (type === 'boost') {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(160, now); o.frequency.exponentialRampToValueAtTime(580, now + 0.22);
+          g.gain.setValueAtTime(0.075, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.27);
+        } else if (type === 'back') {
+          [175, 220].forEach(fr => {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = 'sawtooth'; o.frequency.setValueAtTime(fr, now);
+            g.gain.setValueAtTime(0.055, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.34);
+          });
+        } else if (type === 'win') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((fr, idx) => {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = 'triangle'; o.frequency.setValueAtTime(fr, now + idx * 0.085);
+            g.gain.setValueAtTime(0.1, now + idx * 0.085); g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.085 + 0.36);
+            o.connect(g).connect(audioCtx.destination); o.start(now + idx * 0.085); o.stop(now + idx * 0.085 + 0.38);
+          });
+        }
+      } catch (_) {}
+    }
+
+    // ── Canvas Setup & Dragging ───────────────────────────────────────────────
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = window.innerWidth, H = window.innerHeight;
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function initDrag(el) {
+      if (!el) return;
+      const key = 'zr2_hud_' + el.dataset.key;
+      try {
+        const s = JSON.parse(localStorage.getItem(key) || 'null');
+        if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+          el.style.left = s.x + 'px'; el.style.top = s.y + 'px';
+          el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
+        }
+      } catch (_) {}
+      let drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.tagName === 'BUTTON') return;
+        drag = true;
+        const r = el.getBoundingClientRect();
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+        el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
+        sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        el.style.left = Math.max(4, Math.min(W - el.offsetWidth - 4, ox + e.clientX - sx)) + 'px';
+        el.style.top = Math.max(4, Math.min(H - el.offsetHeight - 4, oy + e.clientY - sy)) + 'px';
+      });
+      el.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag = false;
+        const r = el.getBoundingClientRect();
+        try { localStorage.setItem(key, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (_) {}
+      });
+    }
+    ['topLeftHud', 'topCenterHud', 'topRightHud', 'botHud'].forEach(id => initDrag(document.getElementById(id)));
+
+    // ── HUD & Banners ─────────────────────────────────────────────────────────
+    let headlineTimer = null;
+    function flashHeadline(text, mode, dur) {
+      const el = document.getElementById('centerHeadline');
+      el.textContent = text;
+      el.className = 'show ' + (mode || '');
+      clearTimeout(headlineTimer);
+      if (dur > 0) headlineTimer = setTimeout(() => el.classList.remove('show'), dur);
+    }
+
+    let cardTimer = null;
+    function showGiftCard(sender, giftName, vehicle, delta) {
+      const el = document.getElementById('giftCard');
+      const isBack = delta < 0;
+      el.className = isBack ? 'back show' : 'show';
+      document.getElementById('gcIco').innerHTML = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(giftName) : '';
+      const vLabel = VEHICLE_LABELS[vehicle] || String(vehicle || 'sportscar').toUpperCase();
+      document.getElementById('gcTop').textContent = `@${String(sender || 'viewer').replace(/^@/, '')} → ${vLabel}`;
+      document.getElementById('gcSub').textContent = isBack
+        ? `PUSH BACK · −${Math.abs(delta)}m`
+        : `TURBO BOOST · +${Math.abs(delta)}m TOWARD FINISH`;
+      clearTimeout(cardTimer);
+      cardTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function renderLegend() {
+      const bot = document.getElementById('botHud');
+      bot.style.display = cfg.showLegend === false ? 'none' : 'flex';
+      const gifts = Array.isArray(cfg.gifts) && cfg.gifts.length ? cfg.gifts : DEFAULT_GIFTS;
+      bot.innerHTML = gifts.map((g, i) => {
+        const isBack = g.dir === 'back';
+        const icon = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(g.name) : '';
+        const vLabel = VEHICLE_LABELS[g.vehicle] || String(g.vehicle || 'sportscar').toUpperCase();
+        return `
+          <div class="gift-pill ${isBack ? 'back' : ''}" data-gidx="${i}">
+            <span class="gp-ico">${icon}</span>
+            <span class="gp-name">${TikPulse.escapeHtml(g.name)}</span>
+            <span class="gp-c">${g.coins || 1}c</span>
+            <span class="gp-veh">${vLabel}</span>
+            <span class="gp-amt">${isBack ? '−' : '+'}${Number(g.amount || 60)}m</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateHud() {
+      const goal = Math.max(100, Number(cfg.goal) || 1000);
+      const pct = Math.max(0, Math.min(100, (distance / goal) * 100));
+      document.getElementById('statCoins').textContent = totalCoins.toLocaleString();
+      document.getElementById('statHorde').textContent = HORDE.length;
+      document.getElementById('statSpeed').textContent = Math.round(currentSpeedMs);
+      document.getElementById('progFill').style.width = pct.toFixed(2) + '%';
+      document.getElementById('progMarker').style.left = pct.toFixed(2) + '%';
+      document.getElementById('hudDist').textContent = Math.round(distance).toLocaleString();
+      document.getElementById('hudGoal').textContent = goal.toLocaleString() + ' m';
+      document.getElementById('hudWins').textContent = wins;
+      document.getElementById('hudWinGoal').textContent = Math.max(1, Number(cfg.winGoal) || 5);
+    }
+
+    function pushActiveBadge(label, isBack) {
+      const box = document.getElementById('activeBadges');
+      const div = document.createElement('div');
+      div.className = 'veh-badge ' + (isBack ? 'back' : '');
+      div.textContent = label;
+      box.appendChild(div);
+      setTimeout(() => div.remove(), 2200);
+    }
+
+    // ── Gift Trigger ──────────────────────────────────────────────────────────
+    function triggerGiftRule(rule, idx, sender, repeatCount) {
+      if (stoppedAtGoal) return;
+      const mult = Math.max(1, Number(repeatCount) || 1);
+      const rawAmt = Math.max(10, Number(rule.amount) || 60) * mult;
+      const isBack = rule.dir === 'back';
+      const delta = isBack ? -rawAmt : rawAmt;
+      const goal = Math.max(100, Number(cfg.goal) || 1000);
+
+      totalCoins += (Number(rule.coins) || 1) * mult;
+      targetDistance = Math.max(0, Math.min(goal, targetDistance + delta));
+
+      const pill = document.querySelector(`.gift-pill[data-gidx="${idx}"]`);
+      if (pill) {
+        pill.classList.remove('flash'); void pill.offsetWidth; pill.classList.add('flash');
+        setTimeout(() => pill.classList.remove('flash'), 500);
+      }
+
+      const vLabel = VEHICLE_LABELS[rule.vehicle] || String(rule.vehicle || 'sportscar').toUpperCase();
+      flashHeadline(isBack ? `PUSHED BACK! −${rawAmt}m` : `TURBO BOOST! +${rawAmt}m`, isBack ? 'back' : '', 1700);
+      showGiftCard(sender, rule.name, rule.vehicle, delta);
+      pushActiveBadge(`${vLabel} ${isBack ? '−' : '+'}${rawAmt}m`, isBack);
+      playSfx(isBack ? 'back' : 'boost');
+
+      const roadY = H * 0.72;
+      vehicles.push({
+        type: rule.vehicle || 'sportscar',
+        dir: isBack ? -1 : 1,
+        x: isBack ? W + 240 : -260,
+        y: roadY + 4,
+        vx: isBack ? -1050 : 1120,
+        hit: false,
+        sender: '@' + String(sender || 'viewer').replace(/^@/, ''),
+        label: (isBack ? '−' : '+') + rawAmt + 'm',
+        wheelRot: 0
+      });
+    }
+
+    function handleIncomingGift(ev) {
+      const gifts = Array.isArray(cfg.gifts) && cfg.gifts.length ? cfg.gifts : DEFAULT_GIFTS;
+      const gName = String(ev.giftName || ev.name || '').trim().toLowerCase();
+      const gCoins = Number(ev.diamondCount || ev.coins || ev.totalCoins || 0);
+      const count = Number(ev.repeatCount || ev.count || 1);
+      const user = ev.nickname || ev.uniqueId || ev.user || 'viewer';
+      let idx = gifts.findIndex(g => String(g.name || '').trim().toLowerCase() === gName);
+      if (idx < 0 && gCoins > 0) idx = gifts.findIndex(g => Number(g.coins) === gCoins);
+      if (idx >= 0) triggerGiftRule(gifts[idx], idx, user, count);
+    }
+
+    function triggerGoalReached() {
+      if (stoppedAtGoal) return;
+      stoppedAtGoal = true;
+      wins += 1;
+      currentSpeedMs = 0;
+      updateHud();
+      playSfx('win');
+      flashHeadline(`FINISH REACHED! WIN #${wins}`, 'win', 0);
+      document.getElementById('victoryAction').classList.add('show');
+
+      const cols = ['#fde047', '#38bdf8', '#4ade80', '#f43f5e', '#ffffff'];
+      for (let i = 0; i < 140; i++) {
+        confetti.push({
+          x: W * 0.5 + (Math.random() - 0.5) * W * 0.55,
+          y: H * 0.42 + (Math.random() - 0.5) * 90,
+          vx: (Math.random() - 0.5) * 560,
+          vy: -200 - Math.random() * 420,
+          size: 6 + Math.random() * 6,
+          rot: Math.random() * 6.28,
+          vrot: (Math.random() - 0.5) * 11,
+          color: cols[i % cols.length],
+          life: 4 + Math.random() * 1.5
+        });
+      }
+      clearTimeout(victoryTimer);
+      if (cfg.autoRestart) victoryTimer = setTimeout(startNextRound, 4000);
+    }
+
+    window.startNextRound = function () {
+      clearTimeout(victoryTimer);
+      stoppedAtGoal = false;
+      distance = 0; targetDistance = 0;
+      vehicles.length = 0; confetti.length = 0;
+      document.getElementById('victoryAction').classList.remove('show');
+      flashHeadline(cfg.title || 'REACH THE FINISH...', '', 2200);
+      updateHud();
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.code === 'Space' || e.key === 'r' || e.key === 'R') && stoppedAtGoal) startNextRound();
+    });
+
+    // ── Studio-Grade Drawing Routines ─────────────────────────────────────────
+    function drawBackgroundAndRoad(roadY) {
+      // 1. Bright Sunlit Blue Sky (matching reference video!)
+      const sky = ctx.createLinearGradient(0, 0, 0, roadY);
+      sky.addColorStop(0, '#1e96fc');
+      sky.addColorStop(0.55, '#6ec5ff');
+      sky.addColorStop(1, '#d6f0ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, roadY);
+
+      // Soft Sunlit Clouds
+      for (const cl of clouds) {
+        const cx = ((cl.x - elapsed * cl.spd) % (W + 300) + (W + 300)) % (W + 300) - 150;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(cx, cl.y, 26 * cl.s, 0, Math.PI * 2);
+        ctx.arc(cx + 24 * cl.s, cl.y - 8 * cl.s, 32 * cl.s, 0, Math.PI * 2);
+        ctx.arc(cx + 54 * cl.s, cl.y, 24 * cl.s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Seamless Painted City Panorama
+      const cityScale = Math.max(0.75, Math.min(1.18, (roadY * 0.72) / CITY_H));
+      const drawW = CITY_W * cityScale;
+      const drawH = CITY_H * cityScale;
+      const cityOff = ((worldScroll * 0.38) % drawW + drawW) % drawW;
+      for (let x = -cityOff; x < W + drawW; x += drawW) {
+        ctx.drawImage(cityCanvas, x, roadY - drawH - 14, drawW, drawH);
+      }
+
+      // 3. Sunlit Sidewalk Curb
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, roadY - 18, W, 14);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, roadY - 6, W, 6);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, roadY - 19, W, 2);
+
+      // 4. Crisp Gray Asphalt Road + Double Yellow Center Lines
+      const roadH = Math.max(82, H * 0.13);
+      const rg = ctx.createLinearGradient(0, roadY, 0, roadY + roadH);
+      rg.addColorStop(0, '#94a3b8');
+      rg.addColorStop(0.14, '#717d8c');
+      rg.addColorStop(0.85, '#596473');
+      rg.addColorStop(1, '#3f4754');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, roadY, W, roadH);
+
+      // Subtle pavement motion streaks
+      const streakSpan = 180;
+      const sOff = ((worldScroll * 1.15) % streakSpan + streakSpan) % streakSpan;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      for (let x = -streakSpan; x < W + streakSpan; x += streakSpan) {
+        ctx.fillRect(x - sOff, roadY + 14, 72, 2);
+        ctx.fillRect(x - sOff + 85, roadY + roadH - 18, 60, 2);
+      }
+
+      // Iconic Double Yellow Center Lines (matching reference video!)
+      const midY = roadY + roadH * 0.48;
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, midY - 5, W, 4);
+      ctx.fillRect(0, midY + 3, W, 4);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+      ctx.fillRect(0, midY - 5, W, 1.5);
+
+      // 5. Rich Dark-Brown Underground Soil/Earth Cross-Section (matching reference video!)
+      const soilY = roadY + roadH;
+      const soilH = H - soilY;
+      const eg = ctx.createLinearGradient(0, soilY, 0, H);
+      eg.addColorStop(0, '#1a120b');
+      eg.addColorStop(0.12, '#3d2410');
+      eg.addColorStop(0.55, '#573517');
+      eg.addColorStop(1, '#26160a');
+      ctx.fillStyle = eg;
+      ctx.fillRect(0, soilY, W, soilH);
+
+      // Horizontal soil motion strata streaks
+      const soilSpan = 260;
+      const eOff = ((worldScroll * 1.25) % soilSpan + soilSpan) % soilSpan;
+      ctx.fillStyle = 'rgba(120, 72, 32, 0.35)';
+      for (let x = -soilSpan; x < W + soilSpan; x += soilSpan) {
+        ctx.fillRect(x - eOff, soilY + 18, 130, 8);
+        ctx.fillRect(x - eOff + 90, soilY + 42, 110, 6);
+        ctx.fillRect(x - eOff + 30, soilY + 68, 150, 9);
+      }
+
+      // 6. Checkered Finish Flagpole (Exact Reference Video Style!)
+      const pxPerMeter = 8.5;
+      const hordeFrontX = W * 0.34;
+      const goal = Math.max(100, Number(cfg.goal) || 1000);
+      const flagX = hordeFrontX + (goal - distance) * pxPerMeter;
+      if (flagX > -80 && flagX < W + 120) {
+        drawFinishFlagpole(flagX, roadY + roadH * 0.55);
+      }
+    }
+
+    function drawFinishFlagpole(x, baseY) {
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.ellipse(x, baseY + 6, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Silver metallic pole
+      const pg = ctx.createLinearGradient(x - 4, 0, x + 4, 0);
+      pg.addColorStop(0, '#94a3b8'); pg.addColorStop(0.4, '#ffffff'); pg.addColorStop(1, '#475569');
+      ctx.fillStyle = pg;
+      ctx.fillRect(x - 3.5, baseY - 255, 7, 255);
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - 3.5, baseY - 255, 7, 255);
+
+      // Black-and-white Checkered Base Pillar (exact match!)
+      const bw = 20, bh = 38, sq = 10;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 2; c++) {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+          ctx.fillRect(x - bw / 2 + c * sq, baseY - bh + r * (bh / 4), sq, bh / 4);
+        }
+      }
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.strokeRect(x - bw / 2, baseY - bh, bw, bh);
+
+      // Waving Checkered Racing Flag at Top
+      const fw = 76, fh = 48, cols = 6, rows = 4;
+      const cw = fw / cols, ch = fh / rows;
+      ctx.save();
+      ctx.translate(x + 3, baseY - 252);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const dy = Math.sin(elapsed * 8 + c * 0.75) * (c * 0.9);
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+          ctx.fillRect(c * cw, r * ch + dy, cw + 0.6, ch + 0.6);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawGlossyZombie(x, y, z) {
+      const s = z.scale;
+      const freq = stoppedAtGoal ? 8 : (boostTimer > 0 ? 19 : 13);
+      const t = elapsed * freq + z.phase;
+      const hop = stoppedAtGoal ? Math.abs(Math.sin(t)) * 18 : Math.abs(Math.sin(t)) * 9;
+      const leg = stoppedAtGoal ? 0 : Math.sin(t) * 9;
+      const tilt = recoilTimer > 0 ? -0.24 : (boostTimer > 0 ? 0.16 : 0.08);
+
+      ctx.save();
+      // Ground contact shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath(); ctx.ellipse(x, y + 25 * s, 18 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.translate(x, y - hop);
+      ctx.rotate(tilt);
+      ctx.scale(s, s);
+      ctx.lineJoin = 'round';
+
+      // Hair behind/top (varied punk/dreads/mohawk like reference!)
+      if (z.hair === 'dreads') {
+        ctx.fillStyle = '#5c3317'; ctx.strokeStyle = '#1f1005'; ctx.lineWidth = 2;
+        for (let d = 0; d < 4; d++) {
+          ctx.beginPath(); ctx.ellipse(-10 + d * 6, -24 - (d % 2) * 3, 5, 11, -0.4 + d * 0.2, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+      } else if (z.hair === 'mohawk') {
+        ctx.fillStyle = '#451a03'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-14, -22); ctx.lineTo(-22, -38); ctx.lineTo(-4, -30); ctx.lineTo(4, -37); ctx.lineTo(8, -22); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (z.hair === 'spiky') {
+        ctx.fillStyle = '#3b1d0b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-12, -22); ctx.lineTo(-16, -34); ctx.lineTo(-6, -27); ctx.lineTo(0, -35); ctx.lineTo(6, -26); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+
+      // Pumping dark legs + sneakers
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-5, 11); ctx.lineTo(-5 - leg, 23); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, 11);  ctx.lineTo(6 + leg, 23);  ctx.stroke();
+
+      // Tattered Shirt Torso
+      ctx.fillStyle = z.shirt; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.roundRect(-13, 0, 26, 15, 6); ctx.fill(); ctx.stroke();
+
+      // Plump 3D-Shaded Lime-Green Head (Glossy radial gradient!)
+      const hg = ctx.createRadialGradient(-4, -18, 3, 2, -8, 26);
+      hg.addColorStop(0, '#c6ff6b');
+      hg.addColorStop(0.45, '#7ee028');
+      hg.addColorStop(0.85, '#4aa810');
+      hg.addColorStop(1, '#2d6e08');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.roundRect(-19, -26, 38, 30, 13); ctx.fill();
+      ctx.strokeStyle = '#143304'; ctx.lineWidth = 2.5; ctx.stroke();
+
+      // Glossy specular shine on forehead
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.beginPath(); ctx.ellipse(-5, -20, 8, 3.5, -0.15, 0, Math.PI * 2); ctx.fill();
+
+      // Big Bulging Googly Eyes (with inner shading)
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(1, -13, 7.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(13, -13, 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      const lx = recoilTimer > 0 ? -1.8 : 2.2;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(1 + lx, -13 + z.eyeShift, 2.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(13 + lx, -13 - z.eyeShift, 1.9, 0, Math.PI * 2); ctx.fill();
+      // Eye glint
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(lx, -14.5, 0.9, 0, Math.PI * 2); ctx.fill();
+
+      // Open Grinning Mouth + Teeth
+      ctx.fillStyle = '#5c0b16';
+      ctx.beginPath(); ctx.roundRect(1, -4, 15, 7, 3.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, -4, 3, 2.8); ctx.fillRect(10, -4, 3, 2.8);
+
+      ctx.restore();
+    }
+
+    function drawShadedVehicle(v) {
+      ctx.save();
+      ctx.translate(v.x, v.y);
+
+      // Sender tag pill floating cleanly above vehicle
+      const tag = `${v.sender}  ${v.label}`;
+      ctx.font = '900 13px Segoe UI';
+      const tw = ctx.measureText(tag).width + 20;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.beginPath(); ctx.roundRect(-tw / 2, -112, tw, 26, 8); ctx.fill();
+      ctx.strokeStyle = v.dir > 0 ? '#38bdf8' : '#f43f5e'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.fillStyle = v.dir > 0 ? '#4ade80' : '#fda4af'; ctx.textAlign = 'center';
+      ctx.fillText(tag, 0, -94);
+
+      ctx.scale(v.dir, 1);
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath(); ctx.ellipse(0, 16, 86, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+      const drawAlloyWheel = (wx, wy, r) => {
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#020617'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const rg = ctx.createRadialGradient(wx - 2, wy - 2, 1, wx, wy, r * 0.65);
+        rg.addColorStop(0, '#f8fafc'); rg.addColorStop(0.6, '#94a3b8'); rg.addColorStop(1, '#334155');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(wx, wy, r * 0.62, 0, Math.PI * 2); ctx.fill();
+        // Spinning spokes
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+        for (let a = 0; a < 4; a++) {
+          const ang = v.wheelRot + a * Math.PI / 2;
+          ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(ang) * r * 0.55, wy + Math.sin(ang) * r * 0.55); ctx.stroke();
+        }
+      };
+
+      ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+
+      if (v.type === 'bus') {
+        const bg = ctx.createLinearGradient(0, -78, 0, 0);
+        bg.addColorStop(0, '#f87171'); bg.addColorStop(0.45, '#dc2626'); bg.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.roundRect(-96, -78, 192, 76, 11); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(-94, -30, 188, 9);
+        for (let i = 0; i < 4; i++) {
+          const wg = ctx.createLinearGradient(0, -68, 0, -40);
+          wg.addColorStop(0, '#e0f2fe'); wg.addColorStop(1, '#0369a1');
+          ctx.fillStyle = wg;
+          ctx.beginPath(); ctx.roundRect(-84 + i * 38, -66, 30, 26, 4); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = '#bae6fd'; ctx.beginPath(); ctx.roundRect(70, -66, 22, 34, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.fillRect(88, -20, 8, 10);
+        drawAlloyWheel(-56, 4, 17); drawAlloyWheel(58, 4, 17);
+      } else if (v.type === 'monster' || v.type === 'truck') {
+        const mg = ctx.createLinearGradient(0, -104, 0, -34);
+        mg.addColorStop(0, '#38bdf8'); mg.addColorStop(0.5, '#0284c7'); mg.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = mg;
+        ctx.beginPath(); ctx.roundRect(-78, -80, 156, 40, 8); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-34, -104, 72, 28, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.roundRect(-22, -98, 48, 18, 4); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(-48, -40); ctx.lineTo(-48, -2); ctx.moveTo(48, -40); ctx.lineTo(48, -2); ctx.stroke();
+        drawAlloyWheel(-48, -2, 26); drawAlloyWheel(48, -2, 26);
+      } else if (v.type === 'bike') {
+        const kg = ctx.createLinearGradient(-40, -48, 40, -8);
+        kg.addColorStop(0, '#67e8f9'); kg.addColorStop(0.5, '#06b6d4'); kg.addColorStop(1, '#164e63');
+        ctx.fillStyle = kg;
+        ctx.beginPath(); ctx.moveTo(-46, -18); ctx.lineTo(-10, -44); ctx.lineTo(30, -48); ctx.lineTo(52, -24); ctx.lineTo(18, -8); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        drawAlloyWheel(-42, 2, 18); drawAlloyWheel(42, 2, 18);
+      } else if (v.type === 'suv') {
+        const sg = ctx.createLinearGradient(0, -76, 0, 0);
+        sg.addColorStop(0, '#475569'); sg.addColorStop(0.5, '#1e293b'); sg.addColorStop(1, '#0f172a');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.roundRect(-78, -48, 156, 46, 8); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-60, -76, 108, 30, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.roundRect(-48, -69, 38, 18, 3); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-4, -69, 42, 18, 3); ctx.fill(); ctx.stroke();
+        // Flashing tactical roof lightbar
+        ctx.fillStyle = Math.floor(elapsed * 12) % 2 === 0 ? '#ef4444' : '#38bdf8';
+        ctx.beginPath(); ctx.roundRect(-14, -84, 28, 8, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(76, -36, 9, 32); ctx.strokeRect(76, -36, 9, 32);
+        drawAlloyWheel(-48, 4, 17); drawAlloyWheel(48, 4, 17);
+      } else if (v.type === 'hypercar') {
+        const hg = ctx.createLinearGradient(-84, -48, 84, 0);
+        hg.addColorStop(0, '#c084fc'); hg.addColorStop(0.5, '#7c3aed'); hg.addColorStop(1, '#4c1d95');
+        ctx.fillStyle = hg;
+        ctx.beginPath(); ctx.moveTo(-84, -6); ctx.lineTo(-74, -32); ctx.lineTo(-26, -50); ctx.lineTo(30, -48); ctx.lineTo(90, -18); ctx.lineTo(86, -2); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#facc15'; ctx.fillRect(-72, -18, 148, 6);
+        ctx.fillRect(-90, -52, 24, 6); ctx.strokeRect(-90, -52, 24, 6);
+        ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.moveTo(-20, -45); ctx.lineTo(26, -43); ctx.lineTo(44, -24); ctx.lineTo(-26, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
+        drawAlloyWheel(-50, 4, 16); drawAlloyWheel(50, 4, 16);
+      } else if (v.type === 'bulldozer') {
+        const dg = ctx.createLinearGradient(0, -78, 0, 0);
+        dg.addColorStop(0, '#fde047'); dg.addColorStop(0.5, '#eab308'); dg.addColorStop(1, '#a16207');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.roundRect(-74, -46, 118, 44, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-56, -80, 58, 36, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.roundRect(-46, -72, 38, 22, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.moveTo(44, -10); ctx.lineTo(72, -62); ctx.lineTo(88, -56); ctx.lineTo(68, 12); ctx.lineTo(44, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.roundRect(-72, -6, 112, 24, 12); ctx.fill(); ctx.stroke();
+        for (let wx = -50; wx <= 22; wx += 24) drawAlloyWheel(wx, 6, 8);
+      } else if (v.type === 'tank') {
+        ctx.fillStyle = '#4d7c0f'; ctx.beginPath(); ctx.roundRect(-80, -38, 160, 38, 10); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3f6212'; ctx.beginPath(); ctx.roundRect(-38, -68, 76, 32, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#365314'; ctx.fillRect(34, -58, 64, 12); ctx.strokeRect(34, -58, 64, 12);
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.roundRect(-76, -10, 152, 26, 13); ctx.fill(); ctx.stroke();
+        for (let wx = -54; wx <= 54; wx += 27) drawAlloyWheel(wx, 3, 9);
+      } else {
+        // Glossy Metallic Neon-Blue Sports Car
+        const cg = ctx.createLinearGradient(0, -48, 0, 0);
+        cg.addColorStop(0, '#7dd3fc'); cg.addColorStop(0.4, '#0284c7'); cg.addColorStop(1, '#0c4a6e');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.moveTo(-78, -4); ctx.lineTo(-72, -28); ctx.lineTo(-28, -48); ctx.lineTo(26, -48); ctx.lineTo(82, -20); ctx.lineTo(78, -2); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Carbon rear spoiler
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(-82, -44, 20, 5); ctx.fillRect(-74, -39, 4, 14);
+        // Glossy glass canopy
+        const wg = ctx.createLinearGradient(-20, -44, 30, -24);
+        wg.addColorStop(0, '#f0f9ff'); wg.addColorStop(1, '#38bdf8');
+        ctx.fillStyle = wg;
+        ctx.beginPath(); ctx.moveTo(-24, -44); ctx.lineTo(22, -44); ctx.lineTo(42, -24); ctx.lineTo(-28, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Racing stripe & LED headlight
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(-64, -16, 124, 4);
+        ctx.fillStyle = '#fef08a'; ctx.fillRect(70, -18, 10, 7);
+        drawAlloyWheel(-46, 4, 15); drawAlloyWheel(46, 4, 15);
+      }
+
+      // Turbo boost jet flame
+      ctx.fillStyle = v.dir > 0 ? '#38bdf8' : '#fb7185';
+      ctx.beginPath(); ctx.moveTo(-92, -14); ctx.lineTo(-132 - Math.random() * 28, -7); ctx.lineTo(-92, 0); ctx.closePath(); ctx.fill();
+
+      ctx.restore();
+    }
+
+    // ── Main 60fps Loop ───────────────────────────────────────────────────────
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now; elapsed += dt;
+
+      const goal = Math.max(100, Number(cfg.goal) || 1000);
+      const roadY = H * 0.67;
+      const hordeX = W * 0.34;
+
+      const diff = targetDistance - distance;
+      if (Math.abs(diff) > 0.08) {
+        const step = diff * Math.min(1, dt * 6.5);
+        distance += step;
+        currentSpeedMs = step / Math.max(dt, 0.001);
+        worldScroll += currentSpeedMs * 8.5 * dt;
+      } else {
+        distance = targetDistance;
+        currentSpeedMs = stoppedAtGoal ? 0 : 28;
+        worldScroll += (stoppedAtGoal ? 0 : 190) * dt;
+      }
+
+      if (!stoppedAtGoal && distance >= goal - 0.5) {
+        distance = goal; targetDistance = goal;
+        triggerGoalReached();
+      }
+
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+      if (recoilTimer > 0) recoilTimer = Math.max(0, recoilTimer - dt);
+      if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
+
+      for (let i = vehicles.length - 1; i >= 0; i--) {
+        const v = vehicles[i];
+        v.x += v.vx * dt;
+        v.wheelRot += (v.vx * dt) / 14;
+        if (!v.hit && ((v.dir > 0 && v.x >= hordeX - 40) || (v.dir < 0 && v.x <= hordeX + 45))) {
+          v.hit = true;
+          shakeTime = 0.3; shakeMag = 10;
+          if (v.dir > 0) boostTimer = 0.7; else recoilTimer = 0.7;
+          for (let p = 0; p < 22; p++) {
+            particles.push({
+              x: hordeX + (v.dir > 0 ? -20 : 15), y: roadY + 18 + (Math.random() - 0.5) * 26,
+              vx: (Math.random() - 0.5) * 380 + v.dir * 180, vy: -80 - Math.random() * 220,
+              r: 4 + Math.random() * 5, color: v.dir > 0 ? '#38bdf8' : '#fb7185', life: 0.55 + Math.random() * 0.25
+            });
+          }
+          popups.push({
+            x: hordeX, y: roadY - 46,
+            text: v.dir > 0 ? `BOOST! ${v.label}` : `KRAASH! ${v.label}`,
+            color: v.dir > 0 ? '#4ade80' : '#fb7185', life: 1.15
+          });
+        }
+        if (v.x < -380 || v.x > W + 380) vehicles.splice(i, 1);
+      }
+
+      // Dust clouds under running horde
+      if (!stoppedAtGoal && Math.random() < 0.45) {
+        particles.push({
+          x: hordeX - 15 - Math.random() * 145, y: roadY + 38 + (Math.random() - 0.5) * 14,
+          vx: -110 - Math.random() * 60, vy: -18 - Math.random() * 25,
+          r: 4 + Math.random() * 5, color: 'rgba(255, 255, 255, 0.55)', life: 0.45
+        });
+      }
+
+      ctx.save();
+      if (shakeTime > 0) {
+        const s = shakeMag * (shakeTime / 0.3);
+        ctx.translate((Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
+      }
+
+      drawBackgroundAndRoad(roadY);
+
+      // Dust & impact particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.min(1, p.life * 2);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Dense 22-Zombie Horde
+      const hShift = recoilTimer > 0 ? -Math.sin(recoilTimer * 18) * 16 : (boostTimer > 0 ? 18 : 0);
+      for (const z of HORDE) drawGlossyZombie(hordeX + z.ox + hShift, roadY + 18 + z.oy, z);
+
+      // Shaded Original Vehicles
+      for (const v of vehicles) drawShadedVehicle(v);
+
+      // Comic Impact Popups ("KRAASH!" / "BOOST!")
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pp = popups[i];
+        pp.y -= 58 * dt; pp.life -= dt;
+        if (pp.life <= 0) { popups.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.min(1, pp.life * 1.6);
+        ctx.font = '900 28px Segoe UI'; ctx.textAlign = 'center';
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 6; ctx.strokeText(pp.text, pp.x, pp.y);
+        ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x, pp.y);
+      }
+      ctx.globalAlpha = 1;
+
+      // Victory Confetti
+      for (let i = confetti.length - 1; i >= 0; i--) {
+        const c = confetti[i];
+        c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 450 * dt; c.rot += c.vrot * dt; c.life -= dt;
+        if (c.life <= 0) { confetti.splice(i, 1); continue; }
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+        ctx.fillStyle = c.color; ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.6);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      updateHud();
+      requestAnimationFrame(tick);
+    }
+
+    // ── OMAY WebSocket Sync ───────────────────────────────────────────────────
+    function applyConfig(next) {
+      if (!next) return;
+      cfg = Object.assign({}, cfg, next);
+      if (!Array.isArray(cfg.gifts) || !cfg.gifts.length) cfg.gifts = DEFAULT_GIFTS;
+      renderLegend(); updateHud();
+    }
+
+    if (window.TikPulse && TikPulse.connect) {
+      TikPulse.connect((msg) => {
+        if (msg.type === 'state' || msg.type === 'config') {
+          const zt = (msg.data && msg.data.config && msg.data.config.zombieTsunami) || (msg.data && msg.data.zombieTsunami);
+          if (zt) applyConfig(zt);
+        } else if (msg.type === 'gift') {
+          handleIncomingGift(msg.data || msg);
+        } else if (msg.type === 'jarReset' || msg.type === 'reset') {
+          startNextRound();
+        }
+      });
+    }
+
+    renderLegend();
+    updateHud();
+    flashHeadline('REACH THE FINISH...', '', 2400);
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

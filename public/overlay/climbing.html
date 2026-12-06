@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMAY — Climbing Live Gift Menu</title>
+  <script src="/overlay-common.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: transparent !important;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #ffffff;
+      user-select: none;
+    }
+
+    .hud-drag {
+      position: fixed; z-index: 20; cursor: grab;
+    }
+    .hud-drag:active { cursor: grabbing; }
+    .hud-drag.dragging {
+      outline: 1.5px dashed rgba(37, 244, 238, 0.85);
+      outline-offset: 4px;
+    }
+
+    /* Floating Shield Pill (ONLY visible while Shield is active!) */
+    #shieldBanner {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      z-index: 26; pointer-events: none;
+      display: none; align-items: center; gap: 10px;
+      padding: 8px 18px; border-radius: 999px;
+      background: rgba(12, 16, 28, 0.9);
+      border: 2px solid #25f4ee;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(37, 244, 238, 0.35);
+      font-size: 13px; font-weight: 900; letter-spacing: 0.06em;
+      text-transform: uppercase; color: #25f4ee;
+    }
+    #shieldBanner.active { display: flex; }
+    #shieldSec { color: #ffffff; font-variant-numeric: tabular-nums; font-size: 15px; }
+
+    /* Live Gift Trigger Toast (Clean TikTok Pill) */
+    #chaosAlert {
+      position: fixed; top: 68px; left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      z-index: 25; pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.22s cubic-bezier(0.2, 1.28, 0.3, 1);
+      display: flex; align-items: center; gap: 11px;
+      padding: 9px 18px 9px 12px; border-radius: 999px;
+      background: rgba(12, 14, 22, 0.92);
+      border: 2px solid #fe2c55;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(10px);
+      white-space: nowrap;
+    }
+    #chaosAlert.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    #chaosAlert.help { border-color: #25f4ee; }
+    #chaosAlert.blocked { border-color: #facc15; }
+    .ca-ico {
+      width: 30px; height: 30px;
+      display: flex; align-items: center; justify-content: center;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.45));
+    }
+    .ca-ico svg, .ca-ico img { width: 28px; height: 28px; }
+    .ca-user { font-size: 11.5px; font-weight: 700; color: #cbd5e1; line-height: 1.15; }
+    .ca-act {
+      font-size: 14.5px; font-weight: 900; letter-spacing: 0.03em;
+      color: #ff6b8b; line-height: 1.15;
+    }
+    #chaosAlert.help .ca-act { color: #25f4ee; }
+    #chaosAlert.blocked .ca-act { color: #fde047; }
+
+    /* Clean TikTok-Style Movable Gift Menu */
+    #giftMenu {
+      bottom: 16px; left: 50%; transform: translateX(-50%);
+      width: min(96vw, 940px);
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px;
+    }
+    .panel {
+      background: rgba(11, 13, 20, 0.82);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 11px 14px 12px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    }
+    .panel.troll {
+      border-color: rgba(254, 44, 85, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(254, 44, 85, 0.35);
+    }
+    .panel.help {
+      border-color: rgba(37, 244, 238, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(37, 244, 238, 0.35);
+    }
+
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 9px; padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .ph-title {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .panel.troll .ph-title { color: #fe2c55; }
+    .panel.help  .ph-title { color: #25f4ee; }
+    .ph-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px currentColor;
+    }
+    .ph-sub {
+      font-size: 10px; font-weight: 700; color: #94a3b8;
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+
+    .gift-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px;
+    }
+    .g-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 8px; border-radius: 11px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.16s cubic-bezier(0.2, 1.3, 0.3, 1), background 0.16s, border-color 0.16s;
+    }
+    .g-row.hit {
+      transform: scale(1.05);
+      background: rgba(254, 44, 85, 0.28);
+      border-color: #fe2c55;
+    }
+    .panel.help .g-row.hit {
+      background: rgba(37, 244, 238, 0.25);
+      border-color: #25f4ee;
+    }
+
+    .g-ico {
+      width: 26px; height: 26px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+    }
+    .g-ico svg, .g-ico img { width: 25px; height: 25px; }
+
+    .g-info {
+      min-width: 0; flex: 1;
+      display: flex; flex-direction: column; line-height: 1.15;
+    }
+    .g-top {
+      display: flex; align-items: center; gap: 5px;
+    }
+    .g-name {
+      font-size: 11.5px; font-weight: 800; color: #ffffff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .g-coins {
+      font-size: 10px; font-weight: 800; color: #facc15;
+      background: rgba(250, 204, 21, 0.14);
+      padding: 1px 5px; border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .g-act {
+      font-size: 10.5px; font-weight: 700; color: #fda4af;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .panel.help .g-act { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <!-- Active Shield Pill (Hidden unless Shield is active) -->
+  <div id="shieldBanner">
+    <span>SHIELD ACTIVE</span>
+    <span id="shieldSec">0.0s</span>
+  </div>
+
+  <!-- Live Gift Alert Pill -->
+  <div id="chaosAlert">
+    <div id="caIco" class="ca-ico"></div>
+    <div>
+      <div id="caUser" class="ca-user">@viewer</div>
+      <div id="caAct" class="ca-act">DROP BOTH HANDS</div>
+    </div>
+  </div>
+
+  <!-- Clean TikTok-Style Movable Gift Menu -->
+  <div id="giftMenu" class="hud-drag" data-key="bot">
+    <div class="panel troll">
+      <div class="panel-head">
+        <span class="ph-title"><span class="ph-dot"></span>TROLL ME</span>
+        <span class="ph-sub">HAND &amp; MOUSE CHAOS</span>
+      </div>
+      <div id="trollList" class="gift-grid"></div>
+    </div>
+    <div class="panel help">
+      <div class="panel-head">
+        <span class="ph-title"><span class="ph-dot"></span>HELP ME</span>
+        <span class="ph-sub">TROLL SHIELD</span>
+      </div>
+      <div id="helpList" class="gift-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_ACTIONS = [
+      { giftName: 'Rose',                coins: 1,     actionLabel: 'Slip Left Hand',   side: 'troll', macroKey: 'MOUSE:SLIP_LEFT:300' },
+      { giftName: 'GG',                  coins: 1,     actionLabel: 'Slip Right Hand',  side: 'troll', macroKey: 'MOUSE:SLIP_RIGHT:300' },
+      { giftName: 'TikTok',              coins: 1,     actionLabel: 'Micro Jerk',       side: 'troll', macroKey: 'MOUSE:SHAKE:500' },
+      { giftName: 'Finger Heart',        coins: 5,     actionLabel: 'Arm Yank Left',    side: 'troll', macroKey: 'MOUSE:YANK_LEFT:300' },
+      { giftName: 'Overreact',           coins: 5,     actionLabel: 'Arm Yank Right',   side: 'troll', macroKey: 'MOUSE:YANK_RIGHT:300' },
+      { giftName: 'Rosa',                coins: 10,    actionLabel: 'Crazy Arm Spin',   side: 'troll', macroKey: 'MOUSE:SPIN:1400' },
+      { giftName: 'Friendship Necklace', coins: 10,    actionLabel: 'Double Slip',      side: 'troll', macroKey: 'MOUSE:SLIP_LEFT:250>WAIT:250>MOUSE:SLIP_RIGHT:250' },
+      { giftName: 'Doughnut',            coins: 30,    actionLabel: 'Drop BOTH Hands',  side: 'troll', macroKey: 'MOUSE:DROP_BOTH:700' },
+      { giftName: 'Hand Hearts',         coins: 100,   actionLabel: 'Mouse Quake',      side: 'troll', macroKey: 'MOUSE:SHAKE:2000' },
+      { giftName: 'Confetti',            coins: 100,   actionLabel: 'Spin + Yank',      side: 'troll', macroKey: 'MOUSE:SPIN:1200>MOUSE:YANK_LEFT:300' },
+      { giftName: 'Corgi',               coins: 299,   actionLabel: 'YEET Downward',    side: 'troll', macroKey: 'MOUSE:YEET_DOWN:850' },
+      { giftName: 'Galaxy',              coins: 1000,  actionLabel: 'MEGA Spin+Drop',   side: 'troll', macroKey: 'MOUSE:SPIN:2400>MOUSE:DROP_BOTH:900' },
+      { giftName: 'Heart Me',            coins: 1,     actionLabel: '3s Mini Shield',   side: 'help',  macroKey: 'SHIELD:3' },
+      { giftName: 'Ice Cream Cone',      coins: 1,     actionLabel: '4s Chill Shield',  side: 'help',  macroKey: 'SHIELD:4' },
+      { giftName: 'Heart Gaze',          coins: 10,    actionLabel: '7s Troll Shield',  side: 'help',  macroKey: 'SHIELD:7' },
+      { giftName: 'Perfume',             coins: 20,    actionLabel: '12s Troll Shield', side: 'help',  macroKey: 'SHIELD:12' },
+      { giftName: 'Love-you',            coins: 25,    actionLabel: '15s Safe Climb',   side: 'help',  macroKey: 'SHIELD:15' },
+      { giftName: 'Cap',                 coins: 99,    actionLabel: '22s Armor Shield', side: 'help',  macroKey: 'SHIELD:22' },
+      { giftName: 'Money Gun',           coins: 500,   actionLabel: '35s GOD Shield',   side: 'help',  macroKey: 'SHIELD:35' },
+      { giftName: 'Lion',                coins: 29999, actionLabel: '60s IMMORTAL',     side: 'help',  macroKey: 'SHIELD:60' }
+    ];
+
+    let actions = DEFAULT_ACTIONS;
+    let shieldUntil = 0;
+    let alertTimer = null;
+
+    function initDrag(el) {
+      const key = 'climb_hud_v2_' + el.dataset.key;
+      try {
+        const s = JSON.parse(localStorage.getItem(key) || 'null');
+        if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+          el.style.left = s.x + 'px'; el.style.top = s.y + 'px';
+          el.style.bottom = 'auto'; el.style.transform = 'none';
+        }
+      } catch (_) {}
+      let drag = false, sx = 0, sy = 0, ox = 0, oy = 0;
+      el.addEventListener('pointerdown', (e) => {
+        drag = true; el.classList.add('dragging');
+        const r = el.getBoundingClientRect();
+        el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+        el.style.bottom = 'auto'; el.style.transform = 'none';
+        sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        el.style.left = Math.max(4, Math.min(window.innerWidth - el.offsetWidth - 4, ox + e.clientX - sx)) + 'px';
+        el.style.top = Math.max(4, Math.min(window.innerHeight - el.offsetHeight - 4, oy + e.clientY - sy)) + 'px';
+      });
+      el.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag = false; el.classList.remove('dragging');
+        const r = el.getBoundingClientRect();
+        try { localStorage.setItem(key, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (_) {}
+      });
+    }
+    initDrag(document.getElementById('giftMenu'));
+
+    function renderMenu() {
+      const trolls = actions.filter(a => a.side !== 'help' && !/^SHIELD:/i.test(a.macroKey || ''));
+      const helps  = actions.filter(a => a.side === 'help' || /^SHIELD:/i.test(a.macroKey || ''));
+      const makeRow = (a) => {
+        const ico = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(a.giftName) : '';
+        const cleanAct = String(a.actionLabel || '').replace(/[^\x20-\x7E]/g, '').trim() || a.actionLabel;
+        const coinsTxt = a.coins ? `<span class="g-coins">${Number(a.coins).toLocaleString()}c</span>` : '';
+        return `
+          <div class="g-row" data-gname="${TikPulse.escapeHtml(String(a.giftName || '').toLowerCase())}">
+            <div class="g-ico">${ico}</div>
+            <div class="g-info">
+              <div class="g-top">
+                <span class="g-name">${TikPulse.escapeHtml(a.giftName)}</span>
+                ${coinsTxt}
+              </div>
+              <div class="g-act">${TikPulse.escapeHtml(cleanAct)}</div>
+            </div>
+          </div>
+        `;
+      };
+      document.getElementById('trollList').innerHTML = trolls.map(makeRow).join('');
+      document.getElementById('helpList').innerHTML = helps.map(makeRow).join('');
+    }
+
+    function showAlert(user, giftName, label, mode) {
+      const el = document.getElementById('chaosAlert');
+      el.className = 'show ' + (mode || '');
+      document.getElementById('caIco').innerHTML = window.TikPulse && TikPulse.giftIconHtml ? TikPulse.giftIconHtml(giftName) : '';
+      document.getElementById('caUser').textContent = `@${String(user || 'viewer').replace(/^@/, '')} · ${giftName}`;
+      document.getElementById('caAct').textContent = label;
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function flashRow(giftName) {
+      const el = document.querySelector(`.g-row[data-gname="${CSS.escape(String(giftName || '').toLowerCase())}"]`);
+      if (el) {
+        el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+        setTimeout(() => el.classList.remove('hit'), 550);
+      }
+    }
+
+    setInterval(() => {
+      const rem = Math.max(0, (shieldUntil - Date.now()) / 1000);
+      const banner = document.getElementById('shieldBanner');
+      if (rem > 0) {
+        banner.classList.add('active');
+        document.getElementById('shieldSec').textContent = rem.toFixed(1) + 's';
+      } else {
+        banner.classList.remove('active');
+      }
+    }, 100);
+
+    if (window.TikPulse && TikPulse.connect) {
+      const syncActions = (s) => {
+        const ga = s && s.config && s.config.giftActions;
+        if (Array.isArray(ga) && ga.some(a => /^(MOUSE|SHIELD):/i.test(a.macroKey || ''))) {
+          actions = ga;
+          renderMenu();
+        }
+      };
+      TikPulse.connect({
+        init: syncActions,
+        state: syncActions,
+        climbingShield(d) {
+          shieldUntil = (d && d.until) || (Date.now() + 5000);
+        },
+        climbingBlocked() {
+          showAlert('SHIELD', 'Shield', 'TROLL BLOCKED!', 'blocked');
+        },
+        gift(d) {
+          if (!d) return;
+          const gName = String(d.giftName || d.name || '').trim();
+          const match = actions.find(a => String(a.giftName || '').trim().toLowerCase() === gName.toLowerCase());
+          if (!match) return;
+          flashRow(match.giftName);
+          const isHelp = match.side === 'help' || /^SHIELD:/i.test(match.macroKey || '');
+          if (isHelp) {
+            const secM = String(match.macroKey || '').match(/SHIELD:(\d+)/i);
+            if (secM) shieldUntil = Math.max(Date.now(), shieldUntil) + Number(secM[1]) * 1000;
+            showAlert(d.nickname || d.uniqueId || d.username, gName, match.actionLabel, 'help');
+          } else if (Date.now() < shieldUntil) {
+            showAlert(d.nickname || d.uniqueId || d.username, gName, 'BLOCKED BY SHIELD!', 'blocked');
+          } else {
+            showAlert(d.nickname || d.uniqueId || d.username, gName, match.actionLabel, '');
+          }
+        }
+      });
+    }
+
+    renderMenu();
+  </script>
+</body>
+</html>

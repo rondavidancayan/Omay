@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — StarCraft II 10 Angels vs 10 Devils Text Overlay</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 10px; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: grid; place-items: center;
+      color: #f8fafc;
+    }
+
+    .board {
+      width: 780px;
+      background: linear-gradient(170deg, rgba(8, 13, 24, 0.93), rgba(6, 9, 16, 0.96));
+      border: 1.5px solid rgba(56, 189, 248, 0.42);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.78), 0 0 24px rgba(56, 189, 248, 0.16);
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+    .score-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      font-weight: 900;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .s-angel { color: #4ade80; }
+    .s-devil { color: #f87171; }
+
+    .tug-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.45);
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .tug-fill {
+      height: 100%;
+      width: 50%;
+      background: linear-gradient(90deg, #0ea5e9, #22c55e);
+      transition: width 0.35s ease;
+    }
+
+    .cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+    .col-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 7px;
+      margin-bottom: 2px;
+    }
+    .col-head.angel {
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .col-head.devil {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 12px;
+      transition: all 0.2s ease;
+    }
+    .row.angel { border-left: 2.5px solid #22c55e; }
+    .row.devil { border-left: 2.5px solid #ef4444; }
+    .row.hit {
+      background: rgba(250, 204, 21, 0.22);
+      border-color: #facc15;
+      transform: scale(1.015);
+    }
+
+    .g-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .c-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #facc15;
+    }
+    .effect {
+      font-weight: 700;
+      font-size: 11.5px;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row.angel .effect { color: #86efac; }
+    .row.devil .effect { color: #fca5a5; }
+
+    .banner {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      background: rgba(10, 14, 24, 0.96);
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 7px 16px;
+      border-radius: 9px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 25;
+      white-space: nowrap;
+    }
+    .banner.angel { border-color: #22c55e; color: #bbf7d0; }
+    .banner.devil { border-color: #ef4444; color: #fecaca; }
+    .banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  </style>
+</head>
+<body>
+  <div id="banner" class="banner">GIFT TRIGGERED</div>
+
+  <div class="board">
+    <div class="top-bar">
+      <div class="title">STARCRAFT II — 10 ANGELS VS 10 DEVILS</div>
+      <div class="score-pill">
+        <span class="s-angel">ANGELS: <b id="angelScore">0</b></span>
+        <span style="opacity:0.35">|</span>
+        <span class="s-devil">DEVILS: <b id="devilScore">0</b></span>
+      </div>
+    </div>
+
+    <div class="tug-bar"><div id="tugFill" class="tug-fill"></div></div>
+
+    <div class="cols">
+      <div class="col">
+        <div class="col-head angel"><span>10 ANGELS (HELP ME)</span><span>EFFECT</span></div>
+        <div id="angelList" class="col"></div>
+      </div>
+      <div class="col">
+        <div class="col-head devil"><span>10 DEVILS (TROLL ME)</span><span>EFFECT</span></div>
+        <div id="devilList" class="col"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=41"></script>
+  <script>
+    const FALLBACK_ANGELS = [
+      { giftName: 'Rose', coins: 1, actionLabel: 'Emergency Idle Worker', command: 'sc2_angel_worker' },
+      { giftName: 'Finger Heart', coins: 5, actionLabel: 'Base Camera Snap', command: 'sc2_angel_base' },
+      { giftName: 'Rosa', coins: 10, actionLabel: '+5,000 Minerals', command: 'sc2_angel_minerals' },
+      { giftName: 'Perfume', coins: 20, actionLabel: '+5,000 Vespene Gas', command: 'sc2_angel_gas' },
+      { giftName: 'Doughnut', coins: 30, actionLabel: '+5k Min & +5k Gas', command: 'sc2_angel_double' },
+      { giftName: 'Cap', coins: 99, actionLabel: 'No Supply Cap', command: 'sc2_angel_supply' },
+      { giftName: 'Sunglasses', coins: 199, actionLabel: 'Instant Max Upgrades', command: 'sc2_angel_upgrades' },
+      { giftName: 'Corgi', coins: 299, actionLabel: 'Hyper Speed Build', command: 'sc2_angel_fastbuild' },
+      { giftName: 'Money Gun', coins: 500, actionLabel: 'Zero Cooldowns', command: 'sc2_angel_cooldowns' },
+      { giftName: 'Galaxy', coins: 1000, actionLabel: 'GOD MODE + Free Army', command: 'sc2_angel_godmode' }
+    ];
+    const FALLBACK_DEVILS = [
+      { giftName: 'Ice Cream Cone', coins: 1, actionLabel: 'Army Halt! (Stop)', command: 'sc2_devil_halt' },
+      { giftName: 'GG', coins: 1, actionLabel: 'Freeze Position (Hold)', command: 'sc2_devil_hold' },
+      { giftName: 'TikTok', coins: 1, actionLabel: 'Camera Whiplash', command: 'sc2_devil_whiplash' },
+      { giftName: 'Heart Me', coins: 1, actionLabel: 'Workers Go on Strike', command: 'sc2_devil_strike' },
+      { giftName: 'Love-you', coins: 25, actionLabel: 'Wipe Hotkeys (1-3)', command: 'sc2_devil_wipegroups' },
+      { giftName: 'Paper Crane', coins: 99, actionLabel: 'Cancel Queue (5x Esc)', command: 'sc2_devil_cancel' },
+      { giftName: 'Hand Hearts', coins: 100, actionLabel: 'Blind Menu Popup', command: 'sc2_devil_menu' },
+      { giftName: 'Confetti', coins: 100, actionLabel: 'Patrol Chaos', command: 'sc2_devil_patrol' },
+      { giftName: 'Crown', coins: 500, actionLabel: 'Attack-Move Chaos', command: 'sc2_devil_amove' },
+      { giftName: 'Lion', coins: 29999, actionLabel: 'THE APOCALYPSE', command: 'sc2_devil_apocalypse' }
+    ];
+
+    let angelCount = 0;
+    let devilCount = 0;
+    let activeAngels = FALLBACK_ANGELS;
+    let activeDevils = FALLBACK_DEVILS;
+
+    function cleanLabel(str = '') {
+      return String(str).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function updateScores() {
+      document.getElementById('angelScore').textContent = angelCount;
+      document.getElementById('devilScore').textContent = devilCount;
+      const total = angelCount + devilCount;
+      const pct = total > 0 ? Math.round((angelCount / total) * 100) : 50;
+      document.getElementById('tugFill').style.width = `${pct}%`;
+    }
+
+    function buildRows(list, side) {
+      return list.map((r) => {
+        const icon = TikPulse.giftIconHtml ? TikPulse.giftIconHtml(r.giftName, r.emoji || '🎁', 19) : '';
+        const key = (r.giftName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return `
+          <div id="sc2row-${key}" class="row ${side}">
+            <span class="g-left">${icon}<span>${TikPulse.escapeHtml(r.giftName)}</span><span class="c-pill">${r.coins || 1}c</span></span>
+            <span class="effect">${TikPulse.escapeHtml(cleanLabel(r.actionLabel))}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function render(s) {
+      const rules = s?.config?.giftActions || [];
+      const scAngels = rules.filter((r) => String(r.command || '').startsWith('sc2_angel_'));
+      const scDevils = rules.filter((r) => String(r.command || '').startsWith('sc2_devil_'));
+      activeAngels = scAngels.length ? scAngels : FALLBACK_ANGELS;
+      activeDevils = scDevils.length ? scDevils : FALLBACK_DEVILS;
+      document.getElementById('angelList').innerHTML = buildRows(activeAngels, 'angel');
+      document.getElementById('devilList').innerHTML = buildRows(activeDevils, 'devil');
+      updateScores();
+    }
+
+    function flashGift(g) {
+      const key = String(g.giftName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const el = document.getElementById(`sc2row-${key}`);
+      const isAngel = activeAngels.some((r) => (r.giftName || '').toLowerCase().replace(/[^a-z0-9]/g, '') === key);
+      const isDevil = activeDevils.some((r) => (r.giftName || '').toLowerCase().replace(/[^a-z0-9]/g, '') === key);
+      if (isAngel) angelCount += Math.max(1, Number(g.repeatCount) || 1);
+      else if (isDevil) devilCount += Math.max(1, Number(g.repeatCount) || 1);
+      updateScores();
+
+      if (el) {
+        el.classList.add('hit');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('hit'), 1500);
+      }
+
+      const rule = [...activeAngels, ...activeDevils].find((r) => (r.giftName || '').toLowerCase().replace(/[^a-z0-9]/g, '') === key);
+      if (rule) {
+        const b = document.getElementById('banner');
+        b.className = `banner show ${isAngel ? 'angel' : 'devil'}`;
+        b.textContent = `${isAngel ? 'ANGEL' : 'DEVIL'} • ${g.nickname}: ${cleanLabel(rule.actionLabel)}`;
+        clearTimeout(b._t);
+        b._t = setTimeout(() => b.classList.remove('show'), 2600);
+      }
+    }
+
+    render(null);
+    TikPulse.connect({
+      init: render,
+      state: render,
+      gift: flashGift,
+      jar_reset() { angelCount = 0; devilCount = 0; updateScores(); }
+    });
+  </script>
+</body>
+</html>

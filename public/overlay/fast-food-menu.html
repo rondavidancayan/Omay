@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — Fast Food Sim Compact Menu</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #fff;
+      overflow: hidden;
+      padding: 8px;
+    }
+
+    /* Ultra-compact 245px side strip — zero screen clutter */
+    .strip {
+      width: 245px;
+      background: rgba(8, 12, 20, 0.78);
+      border: 1px solid rgba(0, 242, 234, 0.28);
+      border-radius: 12px;
+      padding: 8px;
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
+
+    .strip-head {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #00f2ea;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2px 4px 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .group-tag {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 4px 0;
+    }
+    .group-tag.help { color: #34d399; }
+    .group-tag.troll { color: #fb7185; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3px solid transparent;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .row.help { border-left-color: #10b981; }
+    .row.troll { border-left-color: #ff2a5f; }
+
+    .row.pop-help { transform: scale(1.04); background: rgba(16, 185, 129, 0.28); }
+    .row.pop-troll { transform: scale(1.04); background: rgba(255, 42, 95, 0.28); }
+
+    .icon-box { width: 20px; height: 20px; display: grid; place-items: center; flex-shrink: 0; }
+    .label {
+      flex: 1;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .coins {
+      font-size: 10px;
+      font-weight: 800;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.14);
+      padding: 1px 5px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    #mini-toast {
+      margin-top: 4px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      background: rgba(0, 242, 234, 0.16);
+      border: 1px solid rgba(0, 242, 234, 0.45);
+      color: #e0f2fe;
+      display: none;
+    }
+    #mini-toast.show { display: block; }
+    #mini-toast.troll { background: rgba(255, 42, 95, 0.2); border-color: #ff2a5f; color: #fecdd3; }
+    #mini-toast.help { background: rgba(16, 185, 129, 0.2); border-color: #34d399; color: #d1fae5; }
+  </style>
+</head>
+<body>
+  <div class="strip">
+    <div class="strip-head">
+      <span>🍔 Fast Food LIVE</span>
+      <span style="color:#fbbf24">GIFTS</span>
+    </div>
+
+    <div class="group-tag help">🟢 Help Chef</div>
+    <div id="helpList"></div>
+
+    <div class="group-tag troll">🔴 Troll Chef</div>
+    <div id="trollList"></div>
+
+    <div id="mini-toast"></div>
+  </div>
+
+  <script src="/overlay-common.js?v=42"></script>
+  <script>
+    const DEFAULT_HELP = [
+      { giftName: 'Rose', coins: 1, emoji: '🌹', actionLabel: 'Cook Boost (10s)' },
+      { giftName: 'Finger Heart', coins: 5, emoji: '❤️', actionLabel: '+25% Patience' },
+      { giftName: 'Heart Gaze', coins: 10, emoji: '💙', actionLabel: 'Clean Kitchen' },
+      { giftName: 'Perfume', coins: 20, emoji: '💎', actionLabel: 'Turbo Kitchen (8s)' },
+      { giftName: 'Doughnut', coins: 30, emoji: '🍩', actionLabel: 'Spawn AI Worker (60s)' },
+      { giftName: 'Corgi', coins: 299, emoji: '🐶', actionLabel: '+$500 Cash Tip' },
+      { giftName: 'Galaxy', coins: 1000, emoji: '🌌', actionLabel: 'Freeze Timers!' }
+    ];
+
+    const DEFAULT_TROLL = [
+      { giftName: 'GG', coins: 1, emoji: '🎮', actionLabel: '180° Spin Troll!' },
+      { giftName: 'Overreact', coins: 5, emoji: '😜', actionLabel: 'Sticky Slow (8s)' },
+      { giftName: 'Rosa', coins: 10, emoji: '🌺', actionLabel: '-25% Patience' },
+      { giftName: 'Tiny Dino', coins: 15, emoji: '🐉', actionLabel: 'Yeet Chef!' },
+      { giftName: 'Rage Mode', coins: 20, emoji: '🔥', actionLabel: 'Lights Out (10s)' },
+      { giftName: 'Diamond', coins: 1000, emoji: '💎', actionLabel: 'Kitchen Chaos (10s)' }
+    ];
+
+    let helpItems = DEFAULT_HELP;
+    let trollItems = DEFAULT_TROLL;
+
+    function isTrollRule(r) {
+      if (r.side === 'troll') return true;
+      if (r.side === 'help') return false;
+      const txt = `${r.actionLabel || ''} ${r.command || ''}`.toLowerCase();
+      return txt.includes('slow') || txt.includes('yeet') || txt.includes('blackout') || txt.includes('burn') || txt.includes('fine') || txt.includes('drop') || txt.includes('patience_down');
+    }
+
+    function renderGroup(elId, items, side) {
+      document.getElementById(elId).innerHTML = items.map((item) => {
+        const icon = window.TikPulse?.giftIconHtml ? TikPulse.giftIconHtml(item.giftName, item.emoji || '🎁', 18) : (item.emoji || '🎁');
+        const c = Number(item.coins) || 1;
+        return `
+          <div class="row ${side}" data-gift="${TikPulse.escapeHtml((item.giftName || '').toLowerCase())}">
+            <div class="icon-box">${icon}</div>
+            <div class="label">${TikPulse.escapeHtml(item.actionLabel || item.giftName)}</div>
+            <div class="coins">${c}c</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderGroup('helpList', helpItems, 'help');
+      renderGroup('trollList', trollItems, 'troll');
+    }
+
+    let tTimer = null;
+    function showToast(msg, side) {
+      const el = document.getElementById('mini-toast');
+      el.innerHTML = msg;
+      el.className = `show ${side}`;
+      clearTimeout(tTimer);
+      tTimer = setTimeout(() => { el.className = ''; }, 3000);
+    }
+
+    function applyState(s) {
+      const rules = (s?.config?.giftActions || []).filter((r) => (r.triggerType || 'gift') === 'gift' && r.enabled !== false && String(r.command || '').startsWith('ffs_'));
+      if (rules.length >= 2) {
+        helpItems = rules.filter((r) => !isTrollRule(r));
+        trollItems = rules.filter((r) => isTrollRule(r));
+      } else {
+        helpItems = DEFAULT_HELP;
+        trollItems = DEFAULT_TROLL;
+      }
+      renderAll();
+    }
+
+    function handleGift(ev) {
+      if (!ev) return;
+      const g = (ev.giftName || '').toLowerCase();
+      const user = TikPulse.escapeHtml(ev.nickname || ev.username || 'Viewer');
+      const row = document.querySelector(`.row[data-gift="${g}"]`);
+      if (row) {
+        const isTroll = row.classList.contains('troll');
+        row.classList.add(isTroll ? 'pop-troll' : 'pop-help');
+        setTimeout(() => row.classList.remove('pop-troll', 'pop-help'), 500);
+        const act = row.querySelector('.label')?.textContent || ev.giftName;
+        showToast(`${isTroll ? '🔴' : '🟢'} <b>${user}</b>: ${TikPulse.escapeHtml(act)}`, isTroll ? 'troll' : 'help');
+      }
+    }
+
+    renderAll();
+
+    if (window.TikPulse && typeof TikPulse.connect === 'function') {
+      TikPulse.connect({ init: applyState, state: applyState, gift: handleGift });
+    }
+  </script>
+</body>
+</html>

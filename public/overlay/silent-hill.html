@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — Silent Hill 2 Monster Overlay</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Courier New', Consolas, monospace;
+      color: #e2d9c8;
+    }
+
+    /* Flashlight Blackout Flicker Overlay */
+    .blackout {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(255,248,220,0.08) 8%, rgba(0,0,0,0.96) 38%, #000 75%);
+      opacity: 0;
+      z-index: 12;
+      transition: opacity 0.2s ease;
+    }
+    .blackout.active {
+      opacity: 1;
+      animation: flickerLight 0.25s infinite alternate;
+    }
+    @keyframes flickerLight {
+      0% { opacity: 0.92; }
+      40% { opacity: 0.35; }
+      70% { opacity: 0.98; }
+      100% { opacity: 0.75; }
+    }
+    .vignette {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 48%, rgba(120, 12, 12, 0.78) 100%);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      z-index: 2;
+    }
+    .vignette.active { opacity: 1; animation: pulseBlood 1.4s ease-in-out infinite alternate; }
+    @keyframes pulseBlood { from { opacity: 0.55; } to { opacity: 0.95; } }
+
+    /* Silent Hill Rolling Fog Canvas */
+    canvas#fogCanvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      pointer-events: none; z-index: 3;
+    }
+
+    /* Pocket Radio Static Indicator (top right) */
+    .radio-badge {
+      position: fixed; top: 18px; right: 18px;
+      background: rgba(15, 12, 10, 0.88);
+      border: 1px solid rgba(180, 50, 35, 0.7);
+      box-shadow: 0 0 20px rgba(180, 30, 20, 0.45);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 12px; font-weight: 900;
+      letter-spacing: 1.5px;
+      color: #f87171;
+      display: flex; align-items: center; gap: 10px;
+      opacity: 0; transform: translateY(-10px);
+      transition: all 0.25s ease;
+      z-index: 10;
+    }
+    .radio-badge.show { opacity: 1; transform: translateY(0); }
+    .static-bars { display: flex; gap: 2px; align-items: flex-end; height: 14px; }
+    .static-bars span {
+      width: 3px; background: #ef4444;
+      animation: barJump 0.18s infinite alternate;
+    }
+    .static-bars span:nth-child(2) { animation-delay: 0.06s; }
+    .static-bars span:nth-child(3) { animation-delay: 0.12s; }
+    @keyframes barJump { from { height: 3px; } to { height: 14px; } }
+
+    /* Monster Stage (Center / Bottom) */
+    .monster-stage {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .monster-card {
+      position: relative;
+      width: 440px;
+      background: linear-gradient(180deg, rgba(22, 14, 14, 0.94), rgba(10, 7, 7, 0.97));
+      border: 2px solid #991b1b;
+      box-shadow: 0 0 50px rgba(153, 27, 27, 0.75), inset 0 0 30px rgba(0, 0, 0, 0.9);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      opacity: 0;
+      transform: scale(0.65);
+      transition: all 0.28s cubic-bezier(.17,.89,.32,1.25);
+    }
+    .monster-card.show { opacity: 1; transform: scale(1); }
+    .monster-card.twitch { animation: shTwitch 0.14s infinite; }
+    @keyframes shTwitch {
+      0% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(-4px, 2px) rotate(-0.8deg); }
+      50% { transform: translate(4px, -2px) rotate(0.8deg); }
+      75% { transform: translate(-2px, -3px) rotate(-0.4deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
+    }
+
+    .monster-art {
+      height: 190px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 10px;
+      filter: drop-shadow(0 0 18px rgba(220, 38, 38, 0.55));
+    }
+
+    .m-type {
+      font-size: 11px; letter-spacing: 3px; color: #f87171;
+      text-transform: uppercase; font-weight: 900;
+    }
+    .m-name {
+      font-size: 26px; font-weight: 900; color: #fef2f2;
+      letter-spacing: 2px; margin: 4px 0;
+      text-shadow: 0 0 14px #dc2626;
+    }
+    .m-summoner {
+      font-size: 13px; color: #d6c7b2; margin-bottom: 12px;
+    }
+
+    /* Boss HP Bar (viewers tap to damage / kill the monster) */
+    .hp-wrap {
+      background: #1c1313;
+      border: 1px solid #7f1d1d;
+      height: 14px;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #7f1d1d, #dc2626, #f87171);
+      transition: width 0.2s ease;
+    }
+    .hp-label {
+      font-size: 11px; color: #fca5a5; margin-top: 6px; font-weight: 700;
+    }
+
+    /* Slash scratch & Muzzle Flash overlay */
+    .slash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      opacity: 0;
+    }
+    .slash.hit { animation: slashAnim 0.45s ease-out; }
+    @keyframes slashAnim {
+      0% { opacity: 1; transform: scale(0.95); }
+      100% { opacity: 0; transform: scale(1.1); }
+    }
+
+    /* Gun Supply Drop Card (Bottom Left / Center) */
+    .gun-drop {
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) scale(0.8);
+      background: linear-gradient(135deg, rgba(12, 24, 18, 0.96), rgba(8, 15, 24, 0.96));
+      border: 2px solid #22c55e;
+      box-shadow: 0 0 36px rgba(34, 197, 94, 0.55);
+      border-radius: 14px;
+      padding: 12px 22px;
+      display: flex; align-items: center; gap: 16px;
+      opacity: 0; pointer-events: none;
+      transition: all 0.25s cubic-bezier(.18,.89,.32,1.28);
+      z-index: 20;
+      min-width: 360px;
+    }
+    .gun-drop.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    .gun-tag { font-size: 10.5px; font-weight: 900; color: #4ade80; letter-spacing: 2px; text-transform: uppercase; }
+    .gun-title { font-size: 20px; font-weight: 900; color: #fff; margin: 2px 0; }
+    .gun-sub { font-size: 12px; color: #cbd5e1; }
+
+    /* Muzzle Flash & Bullet Holes */
+    .muzzle-flash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 19;
+      background: radial-gradient(circle at 50% 50%, rgba(254, 240, 138, 0.85) 0%, rgba(245, 158, 11, 0.35) 35%, transparent 70%);
+      opacity: 0;
+    }
+    .muzzle-flash.fire { animation: flashBang 0.18s ease-out; }
+    @keyframes flashBang { 0% { opacity: 1; } 100% { opacity: 0; } }
+  </style>
+</head>
+<body>
+  <div id="blackout" class="blackout"></div>
+  <div id="vignette" class="vignette"></div>
+  <canvas id="fogCanvas"></canvas>
+
+  <div id="radioBadge" class="radio-badge">
+    <div class="static-bars"><span></span><span></span><span></span></div>
+    <span id="radioText">RADIO STATIC — MONSTER NEARBY</span>
+  </div>
+
+  <div class="monster-stage">
+    <div id="monsterCard" class="monster-card">
+      <div id="monsterArt" class="monster-art"></div>
+      <div id="mType" class="m-type">OTHERWORLD APPARITION</div>
+      <div id="mName" class="m-name">RED PYRAMID THING</div>
+      <div id="mSummoner" class="m-summoner">Summoned by @Viewer</div>
+      <div class="hp-wrap"><div id="hpFill" class="hp-fill"></div></div>
+      <div id="hpLabel" class="hp-label">HP: 100 / 100 (TAP SCREEN TO FIGHT BACK!)</div>
+    </div>
+  </div>
+
+  <!-- SVG Claw/Knife Slash on Screen -->
+  <svg id="slashSvg" class="slash" viewBox="0 0 800 600">
+    <path d="M120 80 L680 520 M160 60 L710 490 M90 120 L640 550" stroke="#dc2626" stroke-width="10" stroke-linecap="round" filter="drop-shadow(0 0 16px #ef4444)"/>
+  </svg>
+
+  <!-- Muzzle Flash & Gun Supply Drop Card -->
+  <div id="muzzleFlash" class="muzzle-flash"></div>
+  <div id="gunDropCard" class="gun-drop">
+    <div id="gunArt"></div>
+    <div>
+      <div class="gun-tag">🔫 WEAPON SUPPLY DROP</div>
+      <div id="gunTitle" class="gun-title">12-GAUGE SHOTGUN</div>
+      <div id="gunSub" class="gun-sub">Sent by @Viewer • Dealt -100 HP!</div>
+    </div>
+  </div>
+
+  <script src="/overlay-common.js?v=3"></script>
+  <script>
+    // Custom Vector Silhouette Artwork for Silent Hill 2 Monsters
+    const MONSTERS = {
+      lying_figure: {
+        name: 'LYING FIGURE',
+        type: 'FOG CREATURE • SPAWNED IN SH2',
+        hp: 40,
+        siren: false,
+        svg: `<svg width="170" height="170" viewBox="0 0 120 120" fill="none">
+          <ellipse cx="60" cy="106" rx="28" ry="6" fill="rgba(0,0,0,0.6)"/>
+          <path d="M46 28c0-9 6-16 14-16s14 7 14 16c0 6-3 10-4 16 6 5 10 15 8 28-1 10-6 18-8 32H50c-2-14-7-22-8-32-2-13 2-23 8-28-1-6-4-10-4-16z" fill="#6b5344" stroke="#fca5a5" stroke-width="2"/>
+          <path d="M48 46c8 6 16 6 24 0M50 62c6 4 14 4 20 0" stroke="#291815" stroke-width="2.5"/>
+          <circle cx="60" cy="54" r="4" fill="#991b1b"/>
+        </svg>`
+      },
+      mannequin: {
+        name: 'MANNEQUIN',
+        type: 'AMBUSH MONSTER • SPAWNED IN SH2',
+        hp: 60,
+        siren: false,
+        svg: `<svg width="170" height="170" viewBox="0 0 120 120" fill="none">
+          <ellipse cx="60" cy="108" rx="30" ry="6" fill="rgba(0,0,0,0.6)"/>
+          <path d="M42 14l10 26h16l10-26M36 22l14 22M84 22L70 44" stroke="#a88b73" stroke-width="7" stroke-linecap="round"/>
+          <rect x="46" y="42" width="28" height="24" rx="6" fill="#7c5e48" stroke="#fca5a5" stroke-width="2"/>
+          <path d="M50 66l-8 38M70 66l8 38" stroke="#a88b73" stroke-width="8" stroke-linecap="round"/>
+        </svg>`
+      },
+      nurse: {
+        name: 'BUBBLE HEAD NURSE',
+        type: 'BROOKHAVEN HOSPITAL • SPAWNED IN SH2',
+        hp: 100,
+        siren: false,
+        svg: `<svg width="175" height="175" viewBox="0 0 120 120" fill="none">
+          <ellipse cx="60" cy="108" rx="30" ry="6" fill="rgba(0,0,0,0.6)"/>
+          <!-- Nurse Cap & Swollen Head -->
+          <polygon points="48,14 72,14 68,24 52,24" fill="#e5e7eb" stroke="#991b1b" stroke-width="1.5"/>
+          <path d="M58 16v6M55 19h6" stroke="#dc2626" stroke-width="2"/>
+          <circle cx="60" cy="34" r="14" fill="#9a7b6c" stroke="#fca5a5" stroke-width="2"/>
+          <path d="M52 34c5-3 11 4 16-1" stroke="#450a0a" stroke-width="2"/>
+          <!-- Torso & Steel Pipe -->
+          <path d="M44 50h32l-5 44H49L44 50z" fill="#d6d3d1" stroke="#7f1d1d" stroke-width="2"/>
+          <path d="M56 50l4 14 4-14" fill="#7f1d1d"/>
+          <line x1="76" y1="62" x2="106" y2="34" stroke="#94a3b8" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="98" cy="42" r="4" fill="#dc2626"/>
+        </svg>`
+      },
+      pyramid_head: {
+        name: 'RED PYRAMID THING',
+        type: 'EXECUTIONER BOSS • OTHERWORLD SIREN',
+        hp: 250,
+        siren: true,
+        svg: `<svg width="190" height="190" viewBox="0 0 140 140" fill="none">
+          <ellipse cx="70" cy="126" rx="44" ry="8" fill="rgba(0,0,0,0.7)"/>
+          <!-- Giant Great Knife -->
+          <polygon points="16,118 118,22 128,34 34,124" fill="#475569" stroke="#dc2626" stroke-width="2"/>
+          <!-- Body / Butcher Apron -->
+          <path d="M46 62h48l8 58H38l8-58z" fill="#573b2e" stroke="#991b1b" stroke-width="2"/>
+          <!-- Iconic Red Pyramid Helmet -->
+          <polygon points="70,10 26,62 70,74 114,62" fill="#7f1d1d" stroke="#f87171" stroke-width="2.5"/>
+          <line x1="70" y1="10" x2="70" y2="74" stroke="#fca5a5" stroke-width="2"/>
+          <polygon points="70,10 26,62 70,74" fill="rgba(40,5,5,0.45)"/>
+        </svg>`
+      }
+    };
+
+    // Synthesized Silent Hill Audio (Air Raid Siren + Pocket Radio Static + Blade Slash)
+    const SHAudio = {
+      ctx: null,
+      getCtx() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!this.ctx) this.ctx = new AC();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return this.ctx;
+      },
+      playRadioStatic(duration = 2.2) {
+        const ctx = this.getCtx();
+        if (!ctx) return;
+        const bufferSize = ctx.sampleRate * duration;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (Math.random() > 0.15 ? 0.35 : 0.9);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1800;
+        filter.Q.value = 2.5;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start();
+      },
+      playAirRaidSiren() {
+        const ctx = this.getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [1, 1.015].forEach((detune) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140 * detune, now);
+          osc.frequency.exponentialRampToValueAtTime(420 * detune, now + 2.2);
+          osc.frequency.exponentialRampToValueAtTime(160 * detune, now + 4.8);
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 650;
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.22, now + 0.8);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 4.8);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 4.9);
+        });
+      },
+      playSlash() {
+        const ctx = this.getCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(680, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.18);
+        g.gain.setValueAtTime(0.3, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+      },
+      playGunshot(caliber = 'shotgun') {
+        const ctx = this.getCtx();
+        if (!ctx) return;
+        const dur = caliber === 'rifle' ? 0.55 : caliber === 'shotgun' ? 0.45 : 0.25;
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * (dur * 0.35)));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(caliber === 'handgun' ? 2200 : 1400, ctx.currentTime);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.55, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start();
+      }
+    };
+
+    // Custom Vector Gun Artwork for Silent Hill 2 Weapons
+    const GUNS = {
+      handgun: {
+        name: '9MM HANDGUN + AMMO',
+        dmg: 45,
+        caliber: 'handgun',
+        shots: 3,
+        svg: `<svg width="78" height="54" viewBox="0 0 90 60" fill="none">
+          <rect x="14" y="14" width="52" height="14" rx="3" fill="#475569" stroke="#94a3b8" stroke-width="2"/>
+          <path d="M20 28h16l-6 24H14l6-24z" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+          <rect x="34" y="28" width="10" height="8" rx="2" stroke="#94a3b8" stroke-width="2"/>
+          <circle cx="76" cy="21" r="7" fill="#fbbf24" opacity="0.85"/>
+        </svg>`
+      },
+      shotgun: {
+        name: '12-GAUGE SHOTGUN',
+        dmg: 110,
+        caliber: 'shotgun',
+        shots: 2,
+        svg: `<svg width="92" height="54" viewBox="0 0 110 60" fill="none">
+          <rect x="28" y="18" width="64" height="8" rx="2" fill="#64748b" stroke="#e2e8f0" stroke-width="2"/>
+          <rect x="44" y="26" width="26" height="6" rx="2" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
+          <path d="M10 38L28 22h12l-10 22H10v-6z" fill="#78350f" stroke="#f59e0b" stroke-width="2"/>
+          <circle cx="100" cy="22" r="8" fill="#ef4444" opacity="0.9"/>
+        </svg>`
+      },
+      rifle: {
+        name: 'HUNTING RIFLE (BOSS KILLER)',
+        dmg: 260,
+        caliber: 'rifle',
+        shots: 1,
+        svg: `<svg width="96" height="54" viewBox="0 0 115 60" fill="none">
+          <rect x="26" y="22" width="74" height="6" rx="2" fill="#475569" stroke="#38bdf8" stroke-width="2"/>
+          <rect x="42" y="13" width="28" height="6" rx="2" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+          <path d="M8 40L28 24h14l-12 20H8v-4z" fill="#713f12" stroke="#facc15" stroke-width="2"/>
+          <circle cx="106" cy="25" r="8" fill="#22c55e" opacity="0.9"/>
+        </svg>`
+      }
+    };
+
+    // Rolling Silent Hill Fog + Ash Particles
+    const canvas = document.getElementById('fogCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+    window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+    const ashes = Array.from({ length: 45 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 1.5 + Math.random() * 3,
+      vx: -0.4 - Math.random() * 0.8,
+      vy: 0.4 + Math.random() * 1.1,
+      a: 0.2 + Math.random() * 0.5
+    }));
+
+    let activeMonster = null;
+    let maxHp = 100;
+    let curHp = 100;
+    let hideTimer = null;
+
+    function renderFog() {
+      ctx.clearRect(0, 0, W, H);
+      if (activeMonster) {
+        for (const p of ashes) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0) p.x = W;
+          if (p.y > H) p.y = 0;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = activeMonster.siren ? `rgba(239, 68, 68, ${p.a})` : `rgba(214, 211, 209, ${p.a})`;
+          ctx.fill();
+        }
+      }
+      requestAnimationFrame(renderFog);
+    }
+    renderFog();
+
+    function triggerSlashEffect() {
+      const s = document.getElementById('slashSvg');
+      s.classList.remove('hit');
+      void s.offsetWidth;
+      s.classList.add('hit');
+      SHAudio.playSlash();
+    }
+
+    function updateHpBar() {
+      const pct = Math.max(0, Math.round((curHp / Math.max(1, maxHp)) * 100));
+      document.getElementById('hpFill').style.width = `${pct}%`;
+      document.getElementById('hpLabel').textContent =
+        curHp > 0
+          ? `HP: ${curHp} / ${maxHp} (TAP SCREEN TO FIGHT BACK!)`
+          : `☠️ MONSTER DEFEATED!`;
+    }
+
+    function spawnMonster(key, summoner, giftName) {
+      const m = MONSTERS[key] || MONSTERS.nurse;
+      activeMonster = m;
+      maxHp = m.hp;
+      curHp = m.hp;
+
+      document.getElementById('monsterArt').innerHTML = m.svg;
+      document.getElementById('mType').textContent = m.type;
+      document.getElementById('mName').textContent = m.name;
+      document.getElementById('mSummoner').textContent = `Summoned by ${summoner} (${giftName})`;
+      updateHpBar();
+
+      const card = document.getElementById('monsterCard');
+      const vig = document.getElementById('vignette');
+      const radio = document.getElementById('radioBadge');
+
+      card.classList.add('show', 'twitch');
+      vig.classList.add('active');
+      radio.classList.add('show');
+      document.getElementById('radioText').textContent =
+        m.siren ? '⚠️ OTHERWORLD SIREN — PYRAMID HEAD!' : `RADIO STATIC — ${m.name} SPAWNED!`;
+
+      SHAudio.playRadioStatic(2.0);
+      if (m.siren) {
+        SHAudio.playAirRaidSiren();
+      } else {
+        triggerSlashEffect();
+      }
+
+      clearTimeout(hideTimer);
+      // In Preview & Editor mode, keep the monster visible on screen so it never goes blank while editing!
+      if (!location.search.includes('preview=1')) {
+        hideTimer = setTimeout(dismissMonster, m.siren ? 14000 : 9000);
+      }
+    }
+
+    function dismissMonster() {
+      activeMonster = null;
+      document.getElementById('monsterCard').classList.remove('show', 'twitch');
+      document.getElementById('vignette').classList.remove('active');
+      document.getElementById('radioBadge').classList.remove('show');
+    }
+
+    function triggerBlackout(summoner, label = 'FLASHLIGHT BLACKOUT!') {
+      const b = document.getElementById('blackout');
+      const radio = document.getElementById('radioBadge');
+      b.classList.add('active');
+      radio.classList.add('show');
+      document.getElementById('radioText').textContent = `🔦 ${label} (${summoner})`;
+      SHAudio.playRadioStatic(3.0);
+      clearTimeout(b._t);
+      b._t = setTimeout(() => {
+        b.classList.remove('active');
+        if (!activeMonster) radio.classList.remove('show');
+      }, 6500);
+    }
+
+    function triggerGunDrop(gunKey, sender, giftName) {
+      const gun = GUNS[gunKey] || GUNS.handgun;
+      const card = document.getElementById('gunDropCard');
+      const flash = document.getElementById('muzzleFlash');
+      document.getElementById('gunArt').innerHTML = gun.svg;
+      document.getElementById('gunTitle').textContent = gun.name;
+      document.getElementById('gunSub').textContent =
+        activeMonster && curHp > 0
+          ? `Sent by ${sender} (${giftName}) • Fired -${gun.dmg} HP at ${activeMonster.name}!`
+          : `Sent by ${sender} (${giftName}) • Equipped & Loaded!`;
+
+      card.classList.add('show');
+      clearTimeout(card._t);
+      card._t = setTimeout(() => card.classList.remove('show'), 4800);
+
+      // Fire shots with muzzle flash & sound
+      for (let i = 0; i < gun.shots; i++) {
+        setTimeout(() => {
+          SHAudio.playGunshot(gun.caliber);
+          flash.classList.remove('fire');
+          void flash.offsetWidth;
+          flash.classList.add('fire');
+        }, i * 190);
+      }
+
+      // If a monster is currently on screen, blast its HP!
+      if (activeMonster && curHp > 0) {
+        curHp = Math.max(0, curHp - gun.dmg);
+        updateHpBar();
+        if (curHp <= 0 && !location.search.includes('preview=1')) {
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(dismissMonster, 2000);
+        }
+      }
+    }
+
+    function pickMonsterByGift(g) {
+      const name = (g.giftName || '').toLowerCase();
+      const rules = window._shCfg?.giftActions || [];
+      const matched = rules.find((r) => (r.giftName || '').toLowerCase() === name);
+      const cmd = (matched?.command || '').toLowerCase();
+
+      if (cmd.includes('handgun') || cmd.includes('magnum') || name.includes('ice cream')) return 'gun:handgun';
+      if (cmd.includes('shotgun') || cmd.includes('ak47') || name.includes('crane') || name.includes('hat')) return 'gun:shotgun';
+      if (cmd.includes('rifle') || cmd.includes('m60') || name.includes('corgi') || name.includes('money gun')) return 'gun:rifle';
+      if (cmd.includes('flashlight') || cmd.includes('boomer') || name === 'gg') return 'blackout';
+      if (cmd.includes('pyramid') || cmd.includes('tank') || g.totalCoins >= 100 || name.includes('galaxy') || name.includes('lion')) return 'pyramid_head';
+      if (cmd.includes('nurse') || cmd.includes('witch') || g.totalCoins >= 25 || name.includes('doughnut') || name.includes('donut')) return 'nurse';
+      if (cmd.includes('mannequin') || cmd.includes('charger') || g.totalCoins >= 5 || name.includes('heart')) return 'mannequin';
+      return 'lying_figure';
+    }
+
+    TikPulse.connect({
+      init(s) {
+        window._shCfg = s.config;
+        if (location.search.includes('preview=1')) {
+          setTimeout(() => spawnMonster('pyramid_head', 'VIP_Viewer', 'Galaxy x1 (Preview)'), 250);
+        }
+      },
+      state(s) {
+        window._shCfg = s.config;
+      },
+      gift(g) {
+        const key = pickMonsterByGift(g);
+        if (key.startsWith('gun:')) {
+          triggerGunDrop(key.split(':')[1], g.nickname, `${g.giftName} x${g.repeatCount}`);
+          return;
+        }
+        if (key === 'blackout') {
+          triggerBlackout(g.nickname, 'FLASHLIGHT BLACKOUT');
+        } else {
+          spawnMonster(key, g.nickname, `${g.giftName} x${g.repeatCount}`);
+        }
+        if (window._shCfg) TikPulse.playOverlayAudio('silent-hill', window._shCfg, key === 'pyramid_head' ? 'siren' : 'gift');
+      },
+      wheel_spin(data) {
+        // When the Spin Wheel finishes spinning (after 4.2s), trigger the matching Silent Hill 2 monster/effect!
+        const act = (data.winner?.action || '').toLowerCase();
+        const label = data.winner?.label || 'Wheel Spin';
+        setTimeout(() => {
+          if (act.includes('pyramid')) spawnMonster('pyramid_head', data.triggeredBy, label);
+          else if (act.includes('nurse')) spawnMonster('nurse', data.triggeredBy, label);
+          else if (act.includes('mannequin')) spawnMonster('mannequin', data.triggeredBy, label);
+          else if (act.includes('lying')) spawnMonster('lying_figure', data.triggeredBy, label);
+          else if (act.includes('flashlight') || act.includes('siren')) {
+            if (act.includes('siren')) SHAudio.playAirRaidSiren();
+            triggerBlackout(data.triggeredBy, label.toUpperCase());
+          }
+        }, 4250);
+      },
+      like(l) {
+        if (!activeMonster || curHp <= 0) return;
+        const dmg = Math.max(1, Number(l.likeCount) || 1);
+        curHp = Math.max(0, curHp - dmg);
+        triggerSlashEffect();
+        updateHpBar();
+        if (curHp <= 0) {
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(dismissMonster, 1800);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

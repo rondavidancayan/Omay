@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TikPulse — Pop-up Alerts + TTS</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: grid; place-items: center;
+    }
+    .alert {
+      width: 520px;
+      background: linear-gradient(135deg, rgba(16, 20, 34, 0.96), rgba(30, 16, 36, 0.96));
+      border: 2px solid #fe2c55;
+      box-shadow: 0 0 36px rgba(254, 44, 85, 0.55), inset 0 0 24px rgba(37, 244, 238, 0.12);
+      border-radius: 22px;
+      padding: 22px 28px;
+      text-align: center;
+      color: #fff;
+      opacity: 0;
+      transform: scale(0.7) translateY(25px);
+      transition: all 0.35s cubic-bezier(.18,.89,.32,1.28);
+    }
+    .alert.show { opacity: 1; transform: scale(1) translateY(0); }
+    .alert.follow { border-color: #25f4ee; box-shadow: 0 0 32px rgba(37, 244, 238, 0.5); }
+    .emoji { font-size: 62px; line-height: 1; margin-bottom: 8px; animation: pop 0.8s ease infinite alternate; }
+    @keyframes pop { from { transform: scale(1); } to { transform: scale(1.12); } }
+    .headline { font-size: 26px; font-weight: 900; color: #25f4ee; }
+    .sub { font-size: 18px; font-weight: 700; margin-top: 6px; color: #fff; }
+    .action-pill {
+      display: inline-block; margin-top: 10px;
+      background: linear-gradient(90deg, #fe2c55, #f59e0b);
+      padding: 6px 16px; border-radius: 999px;
+      font-size: 14px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="alertBox" class="alert">
+    <div id="aEmoji" class="emoji">🌹</div>
+    <div id="aHead" class="headline">WildWestFan</div>
+    <div id="aSub" class="sub">sent Rose x1!</div>
+    <div id="aAction" class="action-pill" style="display:none"></div>
+  </div>
+
+  <script src="/overlay-common.js"></script>
+  <script>
+    const queue = [];
+    let busy = false;
+    let cfg = { sounds: { enabled: true, volume: 0.75 }, tts: { enabled: true, readGifts: true, readChat: false, readFollows: false } };
+
+    function enqueue(item) {
+      queue.push(item);
+      if (!busy) next();
+    }
+
+    function next() {
+      if (!queue.length) { busy = false; return; }
+      busy = true;
+      const item = queue.shift();
+      const box = document.getElementById('alertBox');
+      box.className = 'alert ' + (item.style || '');
+      document.getElementById('aEmoji').textContent = item.emoji;
+      document.getElementById('aHead').textContent = item.head;
+      document.getElementById('aSub').textContent = item.sub;
+      const actEl = document.getElementById('aAction');
+      if (item.action) {
+        actEl.style.display = 'inline-block';
+        actEl.textContent = `⚡ ${item.action}`;
+      } else {
+        actEl.style.display = 'none';
+      }
+
+      if (cfg.sounds?.enabled) {
+        TikPulse.playOverlayAudio('alerts', cfg, item.sound || 'gift');
+      }
+      if (cfg.tts?.enabled && item.ttsText) {
+        TikPulse.speak(item.ttsText, cfg.tts);
+      }
+
+      requestAnimationFrame(() => box.classList.add('show'));
+      setTimeout(() => {
+        // In Preview & Editor mode, keep the latest alert card visible if queue is empty so preview is never blank
+        if (location.search.includes('preview=1') && queue.length === 0) {
+          busy = false;
+          return;
+        }
+        box.classList.remove('show');
+        setTimeout(next, 420);
+      }, item.duration || 3600);
+    }
+
+    TikPulse.connect({
+      init(s) {
+        cfg = s.config;
+        if (location.search.includes('preview=1')) {
+          setTimeout(() => {
+            enqueue({
+              emoji: '🌹',
+              head: 'VIP_Viewer',
+              sub: 'sent Rose x5 (Preview)',
+              action: 'Spawn Cowboy',
+              sound: 'gift',
+              ttsText: null
+            });
+          }, 250);
+        }
+      },
+      state(s) { cfg = s.config; },
+      gift(g) {
+        enqueue({
+          emoji: g.emoji || '🎁',
+          head: g.nickname,
+          sub: `sent ${g.giftName} x${g.repeatCount} (${g.totalCoins} coins)`,
+          action: g.actionLabel,
+          sound: g.totalCoins >= 100 ? 'big_gift' : 'gift',
+          ttsText: cfg.tts?.readGifts ? `${g.nickname} sent ${g.repeatCount} ${g.giftName}${g.actionLabel ? '. ' + g.actionLabel : ''}` : null
+        });
+      },
+      follow(f) {
+        enqueue({
+          style: 'follow',
+          emoji: '💖',
+          head: f.nickname,
+          sub: 'just followed the LIVE!',
+          sound: 'follow',
+          duration: 2800,
+          ttsText: cfg.tts?.readFollows ? `Thanks for the follow ${f.nickname}` : null
+        });
+      },
+      chat(c) {
+        if (cfg.tts?.enabled && cfg.tts?.readChat) {
+          TikPulse.speak(`${c.nickname} says ${c.comment}`, cfg.tts);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

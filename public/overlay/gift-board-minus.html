@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>OMAY — Gift Board (-)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #fff;
+      overflow: hidden;
+      padding: 14px;
+    }
+    .board {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: flex-end;
+    }
+    .board.horizontal {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      background: rgba(24, 7, 16, 0.55);
+      border: 1px solid rgba(255, 42, 95, 0.35);
+      backdrop-filter: blur(6px);
+      transition: transform 0.2s ease;
+    }
+    .item.pop { transform: scale(1.12); border-color: #ff2a5f; }
+    .item.pos-left { flex-direction: row-reverse; }
+    .item.pos-up { flex-direction: column-reverse; gap: 4px; text-align: center; }
+    .item.pos-down { flex-direction: column; gap: 4px; text-align: center; }
+    .icon-wrap {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.6));
+    }
+    .val {
+      font-size: 26px;
+      font-weight: 900;
+      color: #fb7185;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 12px rgba(255, 42, 95, 0.45);
+      line-height: 1;
+    }
+    .gname {
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div id="board" class="board"></div>
+  <script src="/overlay-common.js?v=42"></script>
+  <script>
+    let cfgBoard = null;
+
+    function render() {
+      const el = document.getElementById('board');
+      const b = cfgBoard || {
+        orientation: 'vertical',
+        textPos: 'left',
+        showName: false,
+        items: [
+          { giftName: 'LIVE FEST 26', emoji: '🎵', value: '-100', enabled: true },
+          { giftName: 'Overreact', emoji: '😜', value: '-250', enabled: true },
+          { giftName: 'Rosa', emoji: '🌺', value: '-500', enabled: true },
+          { giftName: 'Rage Mode', emoji: '🔥', value: '-1000', enabled: true }
+        ]
+      };
+      el.className = 'board' + (b.orientation === 'horizontal' ? ' horizontal' : '');
+      const posClass = 'pos-' + (b.textPos || 'left');
+      el.innerHTML = (b.items || []).filter((x) => x.enabled !== false).map((item) => {
+        const icon = window.TikPulse?.giftIconHtml ? TikPulse.giftIconHtml(item.giftName, item.emoji || '🎁', 40) : (item.emoji || '🎁');
+        return `
+          <div class="item ${posClass}" data-gift="${TikPulse.escapeHtml((item.giftName || '').toLowerCase())}">
+            <div class="icon-wrap">${icon}</div>
+            <div>
+              <div class="val">${TikPulse.escapeHtml(item.value || '-100')}</div>
+              ${b.showName ? `<div class="gname">${TikPulse.escapeHtml(item.giftName || '')}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    render();
+
+    if (window.TikPulse && typeof TikPulse.connect === 'function') {
+      const onState = (s) => {
+        if (s?.config?.giftBoardMinus) {
+          cfgBoard = s.config.giftBoardMinus;
+          render();
+        }
+      };
+      TikPulse.connect({
+        init: onState,
+        state: onState,
+        gift: (ev) => {
+          if (!ev) return;
+          const row = document.querySelector(`.item[data-gift="${(ev.giftName || '').toLowerCase()}"]`);
+          if (row) {
+            row.classList.add('pop');
+            setTimeout(() => row.classList.remove('pop'), 350);
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>

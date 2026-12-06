@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TikPulse — Last X Bar</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 10px; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: 'Segoe UI', 'Segoe UI Emoji', system-ui, sans-serif;
+      display: grid; place-items: center;
+    }
+    .bar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      width: 440px;
+    }
+    .tile {
+      background: rgba(11, 13, 20, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: #fff;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .tile.flash { transform: scale(1.05); border-color: #25f4ee; }
+    .k { font-size: 10.5px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; color: #25f4ee; }
+    .tile.gifter .k { color: #facc15; }
+    .tile.follower .k { color: #fe2c55; }
+    .tile.sharer .k { color: #a855f7; }
+    .v { font-size: 14px; font-weight: 800; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div id="t-gifter" class="tile gifter"><div class="k">🎁 Last Gifter</div><div class="v">—</div><div class="sub">Waiting...</div></div>
+    <div id="t-follower" class="tile follower"><div class="k">➕ Last Follower</div><div class="v">—</div><div class="sub">Waiting...</div></div>
+    <div id="t-sharer" class="tile sharer"><div class="k">🔁 Last Sharer</div><div class="v">—</div><div class="sub">Waiting...</div></div>
+    <div id="t-liker" class="tile liker"><div class="k">❤️ Last Liker</div><div class="v">—</div><div class="sub">Waiting...</div></div>
+  </div>
+
+  <script src="/overlay-common.js"></script>
+  <script>
+    const prevTs = {};
+    const DEMO_LX = {
+      gifter: { nickname: 'VIP_Legend', detail: '🌹 Rose x5', ts: 1 },
+      follower: { nickname: 'NewOutlaw', detail: 'New Follower', ts: 1 },
+      sharer: { nickname: 'StreamHero', detail: 'Shared LIVE', ts: 1 },
+      liker: { nickname: 'TapMaster', detail: '❤️ +50 Taps', ts: 1 }
+    };
+    function render(s) {
+      const lx = s.lastX || {};
+      const isPrev = location.search.includes('preview=1');
+      ['gifter', 'follower', 'sharer', 'liker'].forEach((key) => {
+        const item = lx[key] || (isPrev ? DEMO_LX[key] : null);
+        const tile = document.getElementById(`t-${key}`);
+        if (!item) return;
+        tile.querySelector('.v').textContent = item.nickname;
+        tile.querySelector('.sub').textContent = item.detail || '';
+        if (prevTs[key] !== item.ts) {
+          prevTs[key] = item.ts;
+          tile.classList.add('flash');
+          setTimeout(() => tile.classList.remove('flash'), 600);
+        }
+      });
+    }
+    TikPulse.connect({ init: render, state: render });
+  </script>
+</body>
+</html>
